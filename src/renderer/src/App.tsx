@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SavedSession } from '@shared/types'
+import { nextName } from '@shared/names'
 import NewSessionDialog from './NewSessionDialog'
 import Terminal from './Terminal'
 
 const HOME = '~'
 
-let shellCount = 1
-const newShell = (): SavedSession => ({
+/** A new shell tab, named after the tabs that already exist (so names survive relaunches). */
+const newShell = (existing: SavedSession[]): SavedSession => ({
   id: crypto.randomUUID(),
-  name: `Shell ${shellCount++}`,
+  name: nextName(existing.map((t) => t.name)),
   kind: 'shell',
   cwd: HOME
 })
@@ -21,10 +22,14 @@ export default function App() {
   const [focusSignal, setFocusSignal] = useState(0)
   const refocus = () => setFocusSignal((n) => n + 1)
 
-  // Restore the saved workspace once on startup.
+  // Restore the saved workspace once on startup. The ref stops React StrictMode's dev-only
+  // double effect from creating and saving two initial shells.
+  const restoreStarted = useRef(false)
   useEffect(() => {
+    if (restoreStarted.current) return
+    restoreStarted.current = true
     window.api.listSessions().then((saved) => {
-      const initial = saved.length ? saved : [newShell()]
+      const initial = saved.length ? saved : [newShell([])]
       if (!saved.length) window.api.saveSession(initial[0])
       setTabs(initial)
       setActiveId(initial[0].id)
@@ -71,7 +76,7 @@ export default function App() {
     window.api.removeSession(id)
     const next = tabs.filter((t) => t.id !== id)
     if (next.length === 0) {
-      const t = newShell()
+      const t = newShell([])
       window.api.saveSession(t)
       setTabs([t])
       setActiveId(t.id)
@@ -113,7 +118,7 @@ export default function App() {
         ))}
         <button
           className="add"
-          onClick={() => add(newShell())}
+          onClick={() => add(newShell(tabs))}
           aria-label="New shell tab"
           title="New shell"
         >

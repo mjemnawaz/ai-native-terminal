@@ -62,6 +62,8 @@ If S1–S5 fail, stop and fix before continuing.
 | T18 | Click the tab you're already on | Cursor returns to the terminal |
 | T19 | Close a tab, cancel the dialog (Esc), or finish a rename | Cursor ends up in the active terminal each time |
 | T20 | Double-click a tab to rename | Rename input keeps focus (the terminal must not steal it) |
+| T21 | Click `+` three times, quit, relaunch, click `+` again | Names are Shell 2, 3, 4, then Shell 5: unique, never a repeated "Shell 1" |
+| T22 | Fresh state (⟲), launch in dev mode, quit, relaunch | Exactly one tab both times (no duplicate initial shell saved) |
 
 ## 3. Resize and layout
 
