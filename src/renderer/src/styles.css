@@ -1,0 +1,21 @@
+:root {
+  --bg: #14151a;
+  --bar: #1c1d24;
+  --border: #2a2c36;
+  --text: #c9cbd6;
+  --accent: #d98c5f;
+}
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.app { display: flex; flex-direction: column; height: 100%; }
+.tabbar { display: flex; align-items: center; gap: 4px; padding: 6px 8px 0 80px;
+  background: var(--bar); border-bottom: 1px solid var(--border); -webkit-app-region: drag; }
+.tab, .add { -webkit-app-region: no-drag; }
+.tab { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 8px 8px 0 0;
+  font-size: 12px; cursor: pointer; color: #8b8d9a; }
+.tab.active { background: var(--bg); color: var(--text); border-bottom: 2px solid var(--accent); }
+.close, .add { background: none; border: none; color: inherit; cursor: pointer; font-size: 14px; }
+.close:hover, .add:hover { color: var(--accent); }
+.panes { flex: 1; min-height: 0; position: relative; }
+.terminal { position: absolute; inset: 0; padding: 8px 0 0 8px; }
