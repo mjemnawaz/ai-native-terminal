@@ -1,10 +1,15 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { join } from 'node:path'
 import os from 'node:os'
 import * as pty from 'node-pty'
-import type { TerminalSpawnOptions } from '../shared/types'
+import type { SavedSession, TerminalSpawnOptions } from '../shared/types'
+import { buildClaudeCommand } from './sessions/command'
+import { SessionStore } from './sessions/store'
+import { resolveCwd } from './sessions/cwd'
+import { hasTranscript } from './sessions/transcript'
 
 const terminals = new Map<string, pty.IPty>()
+let store: SessionStore
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -39,7 +44,7 @@ function registerIpc(): void {
       name: 'xterm-256color',
       cols: opts.cols,
       rows: opts.rows,
-      cwd: opts.cwd || os.homedir(),
+      cwd: resolveCwd(opts.cwd, os.homedir()),
       env: process.env as Record<string, string>
     })
     const sender = event.sender
@@ -57,11 +62,27 @@ function registerIpc(): void {
       send('terminal:exit', opts.id, exitCode)
     })
 
+    // Launch (or resume) Claude inside the shell, so exiting Claude leaves a usable shell.
+    if (opts.claude) {
+      const resume = hasTranscript(join(os.homedir(), '.claude'), opts.claude.sessionId)
+      term.write(buildClaudeCommand({ ...opts.claude, resume }) + '\r')
+    }
+
     // Kill the shell when its window goes away so it doesn't outlive the UI.
     sender.once('destroyed', () => {
       if (terminals.get(opts.id) === term) terminals.delete(opts.id)
       term.kill()
     })
+  })
+
+  ipcMain.handle('sessions:list', () => store.list())
+  ipcMain.handle('sessions:save', (_e, session: SavedSession) => store.save(session))
+  ipcMain.handle('sessions:remove', (_e, id: string) => store.remove(id))
+  ipcMain.handle('dialog:pickDirectory', async () => {
+    const win = BrowserWindow.getFocusedWindow()
+    const opts = { properties: ['openDirectory' as const, 'createDirectory' as const] }
+    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    return res.canceled ? null : res.filePaths[0]
   })
 
   ipcMain.on('terminal:write', (_e, id: string, data: string) => terminals.get(id)?.write(data))
@@ -72,6 +93,7 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(() => {
+  store = new SessionStore(join(app.getPath('userData'), 'sessions.json'))
   registerIpc()
   createWindow()
   app.on('activate', () => {

@@ -2,8 +2,10 @@ import { useEffect, useRef } from 'react'
 import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
+import type { SavedSession } from '@shared/types'
 
-export default function Terminal({ id, active }: { id: string; active: boolean }) {
+export default function Terminal({ session, active }: { session: SavedSession; active: boolean }) {
+  const { id } = session
   const host = useRef<HTMLDivElement>(null)
   const fitRef = useRef<FitAddon | null>(null)
 
@@ -20,7 +22,16 @@ export default function Terminal({ id, active }: { id: string; active: boolean }
     term.open(host.current!)
     fit.fit()
 
-    window.api.spawn({ id, cols: term.cols, rows: term.rows })
+    window.api.spawn({
+      id,
+      cwd: session.cwd,
+      cols: term.cols,
+      rows: term.rows,
+      claude:
+        session.kind === 'claude' && session.claudeSessionId
+          ? { sessionId: session.claudeSessionId, name: session.name }
+          : undefined
+    })
     const offData = window.api.onData((tid, data) => tid === id && term.write(data))
     const offExit = window.api.onExit((tid) => tid === id && term.write('\r\n[process exited]\r\n'))
     const input = term.onData((d) => window.api.write(id, d))

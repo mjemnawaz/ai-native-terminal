@@ -19,3 +19,21 @@ html, body, #root { height: 100%; margin: 0; background: var(--bg); color: var(-
 .close:hover, .add:hover { color: var(--accent); }
 .panes { flex: 1; min-height: 0; position: relative; }
 .terminal { position: absolute; inset: 0; padding: 8px 0 0 8px; }
+.kind { color: var(--accent); font-size: 11px; }
+.add.claude { font-size: 12px; margin-left: 6px; padding: 4px 10px; border: 1px solid var(--border);
+  border-radius: 6px; }
+.rename { background: var(--bg); color: var(--text); border: 1px solid var(--accent); border-radius: 4px;
+  font-size: 12px; padding: 1px 4px; width: 120px; outline: none; }
+.backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: grid; place-items: center; z-index: 10; }
+.dialog { background: var(--bar); border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+  width: 420px; display: flex; flex-direction: column; gap: 14px; }
+.dialog h2 { margin: 0; font-size: 15px; }
+.dialog label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #8b8d9a; }
+.dialog input { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px;
+  padding: 8px; font-size: 13px; flex: 1; }
+.dialog input:focus { outline: none; border-color: var(--accent); }
+.dialog .row { display: flex; gap: 8px; }
+.dialog button { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px;
+  padding: 7px 14px; cursor: pointer; }
+.dialog .actions { display: flex; justify-content: flex-end; gap: 8px; }
+.dialog .primary { background: var(--accent); color: #14151a; border-color: var(--accent); font-weight: 600; }

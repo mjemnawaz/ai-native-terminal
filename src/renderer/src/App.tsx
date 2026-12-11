@@ -1,28 +1,63 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { SavedSession } from '@shared/types'
+import NewSessionDialog from './NewSessionDialog'
 import Terminal from './Terminal'
 
-interface Tab {
-  id: string
-  name: string
-}
+const HOME = '~'
 
-let counter = 1
-const newTab = (): Tab => ({ id: crypto.randomUUID(), name: `Session ${counter++}` })
+let shellCount = 1
+const newShell = (): SavedSession => ({
+  id: crypto.randomUUID(),
+  name: `Shell ${shellCount++}`,
+  kind: 'shell',
+  cwd: HOME
+})
 
 export default function App() {
-  const [tabs, setTabs] = useState<Tab[]>(() => [newTab()])
-  const [activeId, setActiveId] = useState(tabs[0].id)
+  const [tabs, setTabs] = useState<SavedSession[] | null>(null) // null until restored
+  const [activeId, setActiveId] = useState('')
+  const [dialog, setDialog] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
 
-  const addTab = () => {
-    const t = newTab()
-    setTabs((prev) => [...prev, t])
-    setActiveId(t.id)
+  // Restore the saved workspace once on startup.
+  useEffect(() => {
+    window.api.listSessions().then((saved) => {
+      const initial = saved.length ? saved : [newShell()]
+      if (!saved.length) window.api.saveSession(initial[0])
+      setTabs(initial)
+      setActiveId(initial[0].id)
+    })
+  }, [])
+
+  if (!tabs) return <div className="app" />
+
+  const add = (s: SavedSession) => {
+    window.api.saveSession(s)
+    setTabs((prev) => [...(prev ?? []), s])
+    setActiveId(s.id)
   }
 
-  const closeTab = (id: string) => {
+  const createClaude = (name: string, cwd: string) => {
+    setDialog(false)
+    add({ id: crypto.randomUUID(), name, kind: 'claude', cwd, claudeSessionId: crypto.randomUUID() })
+  }
+
+  const rename = (id: string, name: string) => {
+    setEditingId(null)
+    const trimmed = name.trim()
+    const tab = tabs.find((t) => t.id === id)
+    if (!tab || !trimmed || trimmed === tab.name) return
+    const updated = { ...tab, name: trimmed }
+    window.api.saveSession(updated)
+    setTabs(tabs.map((t) => (t.id === id ? updated : t)))
+  }
+
+  const close = (id: string) => {
+    window.api.removeSession(id)
     const next = tabs.filter((t) => t.id !== id)
     if (next.length === 0) {
-      const t = newTab()
+      const t = newShell()
+      window.api.saveSession(t)
       setTabs([t])
       setActiveId(t.id)
       return
@@ -39,13 +74,20 @@ export default function App() {
             key={t.id}
             className={`tab ${t.id === activeId ? 'active' : ''}`}
             onClick={() => setActiveId(t.id)}
+            onDoubleClick={() => setEditingId(t.id)}
+            title="Double-click to rename"
           >
-            <span>{t.name}</span>
+            <span className="kind">{t.kind === 'claude' ? '✦' : '$'}</span>
+            {editingId === t.id ? (
+              <RenameInput initial={t.name} onDone={(v) => rename(t.id, v)} />
+            ) : (
+              <span>{t.name}</span>
+            )}
             <button
               className="close"
               onClick={(e) => {
                 e.stopPropagation()
-                closeTab(t.id)
+                close(t.id)
               }}
               aria-label={`Close ${t.name}`}
             >
@@ -53,15 +95,46 @@ export default function App() {
             </button>
           </div>
         ))}
-        <button className="add" onClick={addTab} aria-label="New tab">
+        <button className="add" onClick={() => add(newShell())} aria-label="New shell tab" title="New shell">
           +
+        </button>
+        <button className="add claude" onClick={() => setDialog(true)} title="New Claude session">
+          ✦ New Claude session
         </button>
       </div>
       <div className="panes">
         {tabs.map((t) => (
-          <Terminal key={t.id} id={t.id} active={t.id === activeId} />
+          <Terminal key={t.id} session={t} active={t.id === activeId} />
         ))}
       </div>
+      {dialog && (
+        <NewSessionDialog defaultCwd={HOME} onCreate={createClaude} onCancel={() => setDialog(false)} />
+      )}
     </div>
+  )
+}
+
+function RenameInput({ initial, onDone }: { initial: string; onDone: (value: string) => void }) {
+  const [value, setValue] = useState(initial)
+  const done = useRef(false)
+  const finish = (v: string) => {
+    if (done.current) return
+    done.current = true
+    onDone(v)
+  }
+  return (
+    <input
+      className="rename"
+      autoFocus
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+      onClick={(e) => e.stopPropagation()}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={() => finish(value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') finish(value)
+        if (e.key === 'Escape') finish(initial)
+      }}
+    />
   )
 }

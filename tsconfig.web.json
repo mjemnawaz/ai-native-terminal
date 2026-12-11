@@ -6,6 +6,7 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
     "strict": true,
+    "paths": { "@shared/*": ["./src/shared/*"] },
     "skipLibCheck": true,
     "noEmit": true
   },

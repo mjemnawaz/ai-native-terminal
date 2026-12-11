@@ -8,7 +8,8 @@ A terminal built for working with AI coding agents. Run several [Claude Code](ht
 
 ## Planned features
 
-- [ ] Named sessions mapped to `claude --resume <session-id>`
+- [x] Named sessions: start with `claude --session-id <uuid> --name <name>`, restore with `claude --resume`
+- [x] Rename tabs (double-click) and restore your open tabs on launch
 - [ ] Dropdown of past and running sessions (name, directory, last activity)
 - [ ] Live status per session: working, waiting for input, done
 - [ ] Notification sound + OS notification when a background session needs you
@@ -40,7 +41,7 @@ npm install
 npm run dev
 ```
 
-Other scripts: `npm run build`, `npm run lint`, `npm run typecheck`, `npm run package`.
+Other scripts: `npm test`, `npm run build`, `npm run lint`, `npm run typecheck`, `npm run package`.
 
 ## License
 
