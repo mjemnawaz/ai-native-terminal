@@ -48,7 +48,9 @@ If S1–S5 fail, stop and fix before continuing.
 | T4 | Run `sleep 60` in tab A, switch away and back | Output and the running command are preserved; typing still works after it finishes |
 | T5 | Run `seq 1 2000` | Output scrolls; scrollback works with trackpad/mouse wheel |
 | T6 | Run `vim` (or `top`), then quit it | Full-screen app renders correctly and restores the screen on exit |
-| T7 | Run `exit` in a tab | `[process exited]` is shown; the tab stays open; no crash dialog |
+| T7 | Run `exit` (or Ctrl+D) in a tab | The tab closes automatically; other tabs are unaffected; no crash dialog |
+| T7b | Run `false`, then `exit` (exit code 1) | The tab stays open and shows `[process exited with code 1]` |
+| T7c | Close the only tab with `exit` | A fresh shell tab opens (the window is never empty) |
 | T8 | Click × on a middle tab | Tab closes; focus moves to the last remaining tab; other tabs unaffected |
 | T9 | Close every tab one by one | When the last closes, a fresh shell tab appears (the window is never empty) |
 | T10 | Type unicode and emoji (`echo héllo 你好 🎉`) | Characters render correctly |
@@ -165,7 +167,7 @@ If S1–S5 fail, stop and fix before continuing.
 | K2 | Tab completion in a shell | Works |
 | K3 | ⌘C / ⌘V in the terminal | Copy selection / paste works |
 | K4 | Select text with the mouse | Selection highlights; copy works |
-| K5 | Ctrl+D on an empty prompt | Shell exits (`[process exited]`) |
+| K5 | Ctrl+D on an empty prompt | Shell exits and the tab closes |
 | K6 | In the dialog press Tab | Moves Name → Directory → Browse → Cancel → Start |
 | K7 | In the dialog press Enter in the Directory field | Submits (does not open Browse) |
 | K8 | In Claude, use Shift+Enter, `/` commands, Esc | Behave the same as in Terminal.app |

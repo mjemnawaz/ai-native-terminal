@@ -3,19 +3,25 @@ import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import type { SavedSession } from '@shared/types'
+import { shouldCloseOnExit } from '@shared/exit'
 
 interface Props {
   session: SavedSession
   active: boolean
   /** Bump this number to move keyboard focus into the terminal (when it is the active tab). */
   focusSignal: number
+  /** Called when the shell process exits on its own (not when the app kills it). */
+  onExit: (exitCode: number) => void
 }
 
-export default function Terminal({ session, active, focusSignal }: Props) {
+export default function Terminal({ session, active, focusSignal, onExit }: Props) {
   const { id } = session
   const host = useRef<HTMLDivElement>(null)
   const fitRef = useRef<FitAddon | null>(null)
   const termRef = useRef<XTerm | null>(null)
+  // Always call the latest callback without re-running the spawn effect.
+  const onExitRef = useRef(onExit)
+  onExitRef.current = onExit
 
   useEffect(() => {
     const term = new XTerm({
@@ -42,7 +48,11 @@ export default function Terminal({ session, active, focusSignal }: Props) {
           : undefined
     })
     const offData = window.api.onData((tid, data) => tid === id && term.write(data))
-    const offExit = window.api.onExit((tid) => tid === id && term.write('\r\n[process exited]\r\n'))
+    const offExit = window.api.onExit((tid, code) => {
+      if (tid !== id) return
+      if (shouldCloseOnExit(code)) onExitRef.current(code)
+      else term.write(`\r\n[process exited with code ${code}]\r\n`)
+    })
     const input = term.onData((d) => window.api.write(id, d))
     const resize = term.onResize(({ cols, rows }) => window.api.resize(id, cols, rows))
 

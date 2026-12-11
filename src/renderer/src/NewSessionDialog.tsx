@@ -31,7 +31,12 @@ export default function NewSessionDialog({ defaultCwd, onCreate, onCancel }: Pro
         <h2>New Claude session</h2>
         <label>
           Name
-          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. API refactor" />
+          <input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. API refactor"
+          />
         </label>
         <label>
           Directory

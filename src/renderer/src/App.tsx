@@ -130,7 +130,13 @@ export default function App() {
       </div>
       <div className="panes">
         {tabs.map((t) => (
-          <Terminal key={t.id} session={t} active={t.id === activeId} focusSignal={focusSignal} />
+          <Terminal
+            key={t.id}
+            session={t}
+            active={t.id === activeId}
+            focusSignal={focusSignal}
+            onExit={() => close(t.id)}
+          />
         ))}
       </div>
       {dialog && (
