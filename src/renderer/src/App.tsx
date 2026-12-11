@@ -18,6 +18,8 @@ export default function App() {
   const [activeId, setActiveId] = useState('')
   const [dialog, setDialog] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [focusSignal, setFocusSignal] = useState(0)
+  const refocus = () => setFocusSignal((n) => n + 1)
 
   // Restore the saved workspace once on startup.
   useEffect(() => {
@@ -35,15 +37,28 @@ export default function App() {
     window.api.saveSession(s)
     setTabs((prev) => [...(prev ?? []), s])
     setActiveId(s.id)
+    refocus()
+  }
+
+  const activate = (id: string) => {
+    setActiveId(id)
+    refocus()
   }
 
   const createClaude = (name: string, cwd: string) => {
     setDialog(false)
-    add({ id: crypto.randomUUID(), name, kind: 'claude', cwd, claudeSessionId: crypto.randomUUID() })
+    add({
+      id: crypto.randomUUID(),
+      name,
+      kind: 'claude',
+      cwd,
+      claudeSessionId: crypto.randomUUID()
+    })
   }
 
   const rename = (id: string, name: string) => {
     setEditingId(null)
+    refocus()
     const trimmed = name.trim()
     const tab = tabs.find((t) => t.id === id)
     if (!tab || !trimmed || trimmed === tab.name) return
@@ -64,6 +79,7 @@ export default function App() {
     }
     setTabs(next)
     if (id === activeId) setActiveId(next[next.length - 1].id)
+    refocus()
   }
 
   return (
@@ -73,7 +89,7 @@ export default function App() {
           <div
             key={t.id}
             className={`tab ${t.id === activeId ? 'active' : ''}`}
-            onClick={() => setActiveId(t.id)}
+            onClick={() => activate(t.id)}
             onDoubleClick={() => setEditingId(t.id)}
             title="Double-click to rename"
           >
@@ -95,7 +111,12 @@ export default function App() {
             </button>
           </div>
         ))}
-        <button className="add" onClick={() => add(newShell())} aria-label="New shell tab" title="New shell">
+        <button
+          className="add"
+          onClick={() => add(newShell())}
+          aria-label="New shell tab"
+          title="New shell"
+        >
           +
         </button>
         <button className="add claude" onClick={() => setDialog(true)} title="New Claude session">
@@ -104,11 +125,18 @@ export default function App() {
       </div>
       <div className="panes">
         {tabs.map((t) => (
-          <Terminal key={t.id} session={t} active={t.id === activeId} />
+          <Terminal key={t.id} session={t} active={t.id === activeId} focusSignal={focusSignal} />
         ))}
       </div>
       {dialog && (
-        <NewSessionDialog defaultCwd={HOME} onCreate={createClaude} onCancel={() => setDialog(false)} />
+        <NewSessionDialog
+          defaultCwd={HOME}
+          onCreate={createClaude}
+          onCancel={() => {
+            setDialog(false)
+            refocus()
+          }}
+        />
       )}
     </div>
   )

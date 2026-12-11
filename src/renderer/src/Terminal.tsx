@@ -4,10 +4,18 @@ import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import type { SavedSession } from '@shared/types'
 
-export default function Terminal({ session, active }: { session: SavedSession; active: boolean }) {
+interface Props {
+  session: SavedSession
+  active: boolean
+  /** Bump this number to move keyboard focus into the terminal (when it is the active tab). */
+  focusSignal: number
+}
+
+export default function Terminal({ session, active, focusSignal }: Props) {
   const { id } = session
   const host = useRef<HTMLDivElement>(null)
   const fitRef = useRef<FitAddon | null>(null)
+  const termRef = useRef<XTerm | null>(null)
 
   useEffect(() => {
     const term = new XTerm({
@@ -16,6 +24,7 @@ export default function Terminal({ session, active }: { session: SavedSession; a
       cursorBlink: true,
       theme: { background: '#14151a' }
     })
+    termRef.current = term
     const fit = new FitAddon()
     fitRef.current = fit
     term.loadAddon(fit)
@@ -51,9 +60,12 @@ export default function Terminal({ session, active }: { session: SavedSession; a
     }
   }, [id])
 
+  // Size and focus the terminal whenever it becomes active, or the app asks for focus.
   useEffect(() => {
-    if (active) fitRef.current?.fit()
-  }, [active])
+    if (!active) return
+    fitRef.current?.fit()
+    termRef.current?.focus()
+  }, [active, focusSignal])
 
   return <div ref={host} className="terminal" style={{ display: active ? 'block' : 'none' }} />
 }

@@ -57,6 +57,11 @@ If S1–S5 fail, stop and fix before continuing.
 | T13 | Run `echo $TERM` | `xterm-256color` |
 | T14 | Run `ls --color=auto` or `ls -G` | Colors render |
 | T15 | Launch with `npm run dev` and open a new tab, or relaunch | The terminal shows only a fresh prompt: **no `[process exited]` line above it** (regression: dev-mode double mount leaked a dead shell's exit event) |
+| T16 | Click another tab | Cursor is in that terminal immediately; typing works with no extra click |
+| T17 | Click `+` or finish the New Claude session dialog | Cursor is in the new tab's terminal; typing works immediately |
+| T18 | Click the tab you're already on | Cursor returns to the terminal |
+| T19 | Close a tab, cancel the dialog (Esc), or finish a rename | Cursor ends up in the active terminal each time |
+| T20 | Double-click a tab to rename | Rename input keeps focus (the terminal must not steal it) |
 
 ## 3. Resize and layout
 
