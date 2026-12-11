@@ -62,17 +62,22 @@ function registerIpc(): void {
       send('terminal:exit', opts.id, exitCode)
     })
 
-    // Launch (or resume) Claude inside the shell, so exiting Claude leaves a usable shell.
-    if (opts.claude) {
-      const resume = hasTranscript(join(os.homedir(), '.claude'), opts.claude.sessionId)
-      term.write(buildClaudeCommand({ ...opts.claude, resume }) + '\r')
-    }
-
     // Kill the shell when its window goes away so it doesn't outlive the UI.
     sender.once('destroyed', () => {
       if (terminals.get(opts.id) === term) terminals.delete(opts.id)
       term.kill()
     })
+
+    // Launch (or resume) Claude inside the shell, so exiting Claude leaves a usable shell.
+    // Done last so the cleanup hooks above are in place even if building the command throws.
+    if (opts.claude) {
+      try {
+        const resume = hasTranscript(join(os.homedir(), '.claude'), opts.claude.sessionId)
+        term.write(buildClaudeCommand({ ...opts.claude, resume }) + '\r')
+      } catch (err) {
+        send('terminal:data', opts.id, `\r\n[could not start Claude: ${(err as Error).message}]\r\n`)
+      }
+    }
   })
 
   ipcMain.handle('sessions:list', () => store.list())
