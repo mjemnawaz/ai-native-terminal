@@ -56,6 +56,7 @@ If S1–S5 fail, stop and fix before continuing.
 | T12 | Press Ctrl+C during `sleep 60` | Command interrupted |
 | T13 | Run `echo $TERM` | `xterm-256color` |
 | T14 | Run `ls --color=auto` or `ls -G` | Colors render |
+| T15 | Launch with `npm run dev` and open a new tab, or relaunch | The terminal shows only a fresh prompt: **no `[process exited]` line above it** (regression: dev-mode double mount leaked a dead shell's exit event) |
 
 ## 3. Resize and layout
 

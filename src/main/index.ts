@@ -9,6 +9,13 @@ import { resolveCwd } from './sessions/cwd'
 import { hasTranscript } from './sessions/transcript'
 
 const terminals = new Map<string, pty.IPty>()
+/** PTYs the app killed on purpose (tab closed, re-mounted, window gone): their exit isn't news to the UI. */
+const killedByApp = new WeakSet<pty.IPty>()
+
+function killTerminal(term: pty.IPty): void {
+  killedByApp.add(term)
+  term.kill()
+}
 let store: SessionStore
 
 function createWindow(): void {
@@ -55,17 +62,21 @@ function registerIpc(): void {
       if (!sender.isDestroyed()) sender.send(channel, ...args)
     }
 
-    term.onData((data) => send('terminal:data', opts.id, data))
+    // Events are keyed by tab id, so ignore any PTY that has since been replaced for this tab
+    // (React StrictMode mounts twice in dev); otherwise a dead shell's output/exit leaks into the live one.
+    term.onData((data) => {
+      if (terminals.get(opts.id) === term) send('terminal:data', opts.id, data)
+    })
     term.onExit(({ exitCode }) => {
-      // Only clear the entry if it still belongs to this PTY (a re-spawn may have replaced it).
-      if (terminals.get(opts.id) === term) terminals.delete(opts.id)
-      send('terminal:exit', opts.id, exitCode)
+      const isCurrent = terminals.get(opts.id) === term
+      if (isCurrent) terminals.delete(opts.id)
+      if (isCurrent && !killedByApp.has(term)) send('terminal:exit', opts.id, exitCode)
     })
 
     // Kill the shell when its window goes away so it doesn't outlive the UI.
     sender.once('destroyed', () => {
       if (terminals.get(opts.id) === term) terminals.delete(opts.id)
-      term.kill()
+      killTerminal(term)
     })
 
     // Launch (or resume) Claude inside the shell, so exiting Claude leaves a usable shell.
@@ -94,7 +105,10 @@ function registerIpc(): void {
   ipcMain.on('terminal:resize', (_e, id: string, cols: number, rows: number) =>
     terminals.get(id)?.resize(cols, rows)
   )
-  ipcMain.on('terminal:kill', (_e, id: string) => terminals.get(id)?.kill())
+  ipcMain.on('terminal:kill', (_e, id: string) => {
+    const term = terminals.get(id)
+    if (term) killTerminal(term)
+  })
 }
 
 app.whenReady().then(() => {
@@ -106,7 +120,7 @@ app.whenReady().then(() => {
   })
 })
 
-app.on('before-quit', () => terminals.forEach((t) => t.kill()))
+app.on('before-quit', () => terminals.forEach(killTerminal))
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
