@@ -11,7 +11,9 @@ export function hasTranscript(claudeDir: string, sessionId: string): boolean {
   const projects = join(claudeDir, 'projects')
   if (!existsSync(projects)) return false
   try {
-    return readdirSync(projects).some((dir) => existsSync(join(projects, dir, `${sessionId}.jsonl`)))
+    return readdirSync(projects).some((dir) =>
+      existsSync(join(projects, dir, `${sessionId}.jsonl`))
+    )
   } catch {
     return false
   }

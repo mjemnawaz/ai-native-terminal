@@ -14,13 +14,21 @@ export interface ClaudeLaunch {
   name: string
   /** Resume an existing conversation instead of starting a new one. */
   resume: boolean
+  /** Path to a per-session settings file (hooks) passed via `--settings`. */
+  settingsPath?: string
 }
 
 /** Build the command line typed into the shell to start or resume a Claude session. */
-export function buildClaudeCommand({ sessionId, name, resume }: ClaudeLaunch): string {
+export function buildClaudeCommand({
+  sessionId,
+  name,
+  resume,
+  settingsPath
+}: ClaudeLaunch): string {
   if (!isUuid(sessionId)) throw new Error(`Invalid Claude session id: ${sessionId}`)
-  if (resume) return `claude --resume ${sessionId}`
+  const settingsArg = settingsPath ? ` --settings ${shellQuote(settingsPath)}` : ''
+  if (resume) return `claude --resume ${sessionId}${settingsArg}`
   const cleanName = name.replace(/[\r\n]+/g, ' ').trim()
   const nameArg = cleanName ? ` --name ${shellQuote(cleanName)}` : ''
-  return `claude --session-id ${sessionId}${nameArg}`
+  return `claude --session-id ${sessionId}${nameArg}${settingsArg}`
 }

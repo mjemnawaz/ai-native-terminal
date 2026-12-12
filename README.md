@@ -11,14 +11,23 @@ A terminal built for working with AI coding agents. Run several [Claude Code](ht
 - [x] Named sessions: start with `claude --session-id <uuid> --name <name>`, restore with `claude --resume`
 - [x] Rename tabs (double-click) and restore your open tabs on launch
 - [ ] Dropdown of past and running sessions (name, directory, last activity)
-- [ ] Live status per session: working, waiting for input, done
+- [x] Live status dot per session: working, waiting for input, done (via Claude Code hooks)
 - [ ] Notification sound + OS notification when a background session needs you
 - [ ] Floating emote overlay when the focused session needs you
 - [ ] Split panes and saved workspaces
 
 ## How status detection will work
 
-Claude Code [hooks](https://code.claude.com/docs/en/hooks.md) (`Notification`, `Stop`, `UserPromptSubmit`) POST events to a local server in the app. Each session is launched with its own `--settings` hook config, so your global settings are never touched. `~/.claude/sessions/*.json` serves as a fallback signal.
+Claude Code [hooks](https://code.claude.com/docs/en/hooks.md) POST events to a loopback-only HTTP server inside the app. Each Claude tab is launched with its own `--settings` file (mode 0600) containing a per-tab URL and secret token, so your global settings are never touched and one session can't spoof another.
+
+| Hook event | Status |
+|---|---|
+| `UserPromptSubmit`, `PostToolUse`, `PermissionDenied` | working |
+| `PermissionRequest` (instant), `Notification` (backup, ~6s later) | waiting for input |
+| `Stop` | done: your turn |
+| `SessionEnd` | idle |
+
+Verified against Claude Code 2.1.346 in a real interactive session. The state machine lives in `src/main/hooks/status.ts` and is unit tested.
 
 ## Tech stack
 

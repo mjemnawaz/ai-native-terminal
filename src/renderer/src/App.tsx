@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { SavedSession } from '@shared/types'
+import type { SavedSession, SessionStatus } from '@shared/types'
 import { nextName } from '@shared/names'
 import NewSessionDialog from './NewSessionDialog'
 import Terminal from './Terminal'
@@ -20,7 +20,13 @@ export default function App() {
   const [dialog, setDialog] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [focusSignal, setFocusSignal] = useState(0)
+  const [statuses, setStatuses] = useState<Record<string, SessionStatus>>({})
   const refocus = () => setFocusSignal((n) => n + 1)
+
+  useEffect(
+    () => window.api.onStatus((id, status) => setStatuses((prev) => ({ ...prev, [id]: status }))),
+    []
+  )
 
   // Restore the saved workspace once on startup. The ref stops React StrictMode's dev-only
   // double effect from creating and saving two initial shells.
@@ -99,6 +105,7 @@ export default function App() {
             title="Double-click to rename"
           >
             <span className="kind">{t.kind === 'claude' ? '✦' : '$'}</span>
+            {t.kind === 'claude' && <StatusDot status={statuses[t.id] ?? 'idle'} />}
             {editingId === t.id ? (
               <RenameInput initial={t.name} onDone={(v) => rename(t.id, v)} />
             ) : (
@@ -174,6 +181,24 @@ function RenameInput({ initial, onDone }: { initial: string; onDone: (value: str
         if (e.key === 'Enter') finish(value)
         if (e.key === 'Escape') finish(initial)
       }}
+    />
+  )
+}
+
+const STATUS_LABEL: Record<SessionStatus, string> = {
+  idle: 'Idle',
+  working: 'Working…',
+  waiting: 'Needs your input',
+  done: 'Done: your turn'
+}
+
+function StatusDot({ status }: { status: SessionStatus }) {
+  return (
+    <span
+      className={`dot ${status}`}
+      role="img"
+      aria-label={STATUS_LABEL[status]}
+      title={STATUS_LABEL[status]}
     />
   )
 }

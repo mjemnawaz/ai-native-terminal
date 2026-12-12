@@ -1,8 +1,12 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import os from 'node:os'
 import * as pty from 'node-pty'
-import type { SavedSession, TerminalSpawnOptions } from '../shared/types'
+import type { SavedSession, SessionStatus, TerminalSpawnOptions } from '../shared/types'
+import { HookServer } from './hooks/server'
+import { buildHookSettings } from './hooks/settings'
+import { nextStatus } from './hooks/status'
 import { buildClaudeCommand } from './sessions/command'
 import { SessionStore } from './sessions/store'
 import { resolveCwd } from './sessions/cwd'
@@ -17,6 +21,47 @@ function killTerminal(term: pty.IPty): void {
   term.kill()
 }
 let store: SessionStore
+let hooks: HookServer | null = null
+const statuses = new Map<string, SessionStatus>()
+
+function hooksDir(): string {
+  return join(app.getPath('userData'), 'hooks')
+}
+
+function publishStatus(tabId: string, status: SessionStatus): void {
+  statuses.set(tabId, status)
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send('session:status', tabId, status)
+  }
+}
+
+/** Forget a tab's hook secret and settings file (its shell is gone). */
+function releaseHooks(tabId: string): void {
+  hooks?.unregister(tabId)
+  statuses.delete(tabId)
+  rmSync(join(hooksDir(), `${tabId}.json`), { force: true })
+}
+
+/**
+ * Write this tab's private hook settings and return the path for `claude --settings`.
+ * Returns undefined (Claude still launches, just without status) if hooks are unavailable.
+ */
+function prepareHooks(tabId: string): string | undefined {
+  if (!hooks) return undefined
+  try {
+    const token = hooks.register(tabId)
+    mkdirSync(hooksDir(), { recursive: true, mode: 0o700 })
+    const file = join(hooksDir(), `${tabId}.json`)
+    writeFileSync(file, JSON.stringify(buildHookSettings(hooks.urlFor(tabId), token)), {
+      mode: 0o600
+    })
+    publishStatus(tabId, 'idle')
+    return file
+  } catch (err) {
+    console.error('could not prepare hooks', err)
+    return undefined
+  }
+}
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -46,7 +91,8 @@ function createWindow(): void {
 
 function registerIpc(): void {
   ipcMain.handle('terminal:spawn', (event, opts: TerminalSpawnOptions) => {
-    const shellPath = process.env.SHELL || (process.platform === 'win32' ? 'powershell.exe' : '/bin/zsh')
+    const shellPath =
+      process.env.SHELL || (process.platform === 'win32' ? 'powershell.exe' : '/bin/zsh')
     const term = pty.spawn(shellPath, [], {
       name: 'xterm-256color',
       cols: opts.cols,
@@ -69,13 +115,19 @@ function registerIpc(): void {
     })
     term.onExit(({ exitCode }) => {
       const isCurrent = terminals.get(opts.id) === term
-      if (isCurrent) terminals.delete(opts.id)
+      if (isCurrent) {
+        terminals.delete(opts.id)
+        releaseHooks(opts.id)
+      }
       if (isCurrent && !killedByApp.has(term)) send('terminal:exit', opts.id, exitCode)
     })
 
     // Kill the shell when its window goes away so it doesn't outlive the UI.
     sender.once('destroyed', () => {
-      if (terminals.get(opts.id) === term) terminals.delete(opts.id)
+      if (terminals.get(opts.id) === term) {
+        terminals.delete(opts.id)
+        releaseHooks(opts.id)
+      }
       killTerminal(term)
     })
 
@@ -84,9 +136,14 @@ function registerIpc(): void {
     if (opts.claude) {
       try {
         const resume = hasTranscript(join(os.homedir(), '.claude'), opts.claude.sessionId)
-        term.write(buildClaudeCommand({ ...opts.claude, resume }) + '\r')
+        const settingsPath = prepareHooks(opts.id)
+        term.write(buildClaudeCommand({ ...opts.claude, resume, settingsPath }) + '\r')
       } catch (err) {
-        send('terminal:data', opts.id, `\r\n[could not start Claude: ${(err as Error).message}]\r\n`)
+        send(
+          'terminal:data',
+          opts.id,
+          `\r\n[could not start Claude: ${(err as Error).message}]\r\n`
+        )
       }
     }
   })
@@ -111,7 +168,19 @@ function registerIpc(): void {
   })
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  rmSync(hooksDir(), { recursive: true, force: true }) // leftovers from a crash or force-quit
+  hooks = new HookServer((tabId, event) => {
+    const prev = statuses.get(tabId) ?? 'idle'
+    const next = nextStatus(prev, event)
+    if (next !== prev) publishStatus(tabId, next)
+  })
+  try {
+    await hooks.start()
+  } catch (err) {
+    console.error('hook server failed to start; status detection disabled', err)
+    hooks = null
+  }
   store = new SessionStore(join(app.getPath('userData'), 'sessions.json'))
   registerIpc()
   createWindow()
@@ -120,7 +189,11 @@ app.whenReady().then(() => {
   })
 })
 
-app.on('before-quit', () => terminals.forEach(killTerminal))
+app.on('before-quit', () => {
+  terminals.forEach(killTerminal)
+  hooks?.stop()
+  rmSync(hooksDir(), { recursive: true, force: true }) // settings files hold per-run secrets
+})
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })

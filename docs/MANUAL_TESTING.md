@@ -186,6 +186,32 @@ If S1–S5 fail, stop and fix before continuing.
 | E7 | Open DevTools (⌥⌘I) during a session | No errors in the Console beyond known warnings |
 | E8 | Click `+` 50 times fast | App stays responsive |
 
+## 9b. Status detection (Claude hooks)
+
+Requires `claude` logged in. Use a **new directory**, or one you've already trusted: Claude's first-run "Is this a project you trust?" dialog defaults to **No, exit**, so press ↓ then Enter.
+
+| ID | Steps | Expected |
+|---|---|---|
+| H1 | Start a Claude session and look at its tab | Grey dot (idle). Shell tabs show no dot |
+| H2 | Hover the dot | Tooltip says "Idle" |
+| H3 | Send a prompt that takes a few seconds | Dot turns orange and pulses (Working) |
+| H4 | Wait for the reply to finish | Dot turns green (Done: your turn) |
+| H5 | Send a new prompt | Dot goes back to Working |
+| H6 | Start Claude in default permission mode (`/permissions` or Shift+Tab until "manual mode") and ask: "create a file named x.txt containing hi" | Dot turns **yellow with a pulsing ring** (Needs your input) within ~1 second of the dialog appearing, not ~6 |
+| H7 | Approve the dialog | Dot returns to Working, then Done |
+| H8 | Ask for another edit and choose **No** | Dot returns to Working while Claude reacts, then Done |
+| H9 | Run two Claude tabs; trigger a permission prompt in tab B while viewing tab A | Only B's dot turns yellow; A's is unchanged |
+| H10 | Exit Claude with `/exit` | Dot returns to grey (Idle) |
+| H11 | Close a Claude tab, reopen the app | Restored Claude tab starts grey, then follows its real status once it runs |
+| H12 | Run `ls ~/Library/Application\ Support/ai-native-terminal/hooks` while a Claude tab is open | One `<tab-id>.json` per Claude tab, mode `-rw-------` |
+| H13 | Close that tab, then quit the app | Its file is gone; the `hooks` directory is removed on quit |
+| H14 | Force-quit (`pkill -9`) with a Claude tab open, relaunch | Leftover files are cleared at startup |
+| H15 | Check Claude still behaves normally with the hooks on (permission dialogs wait for you, nothing auto-approves) | Behavior identical to running `claude` in Terminal.app |
+| H16 | `curl -i -X POST http://127.0.0.1:<port>/hook/<tab-id> -d '{"hook_event_name":"Stop"}'` without the token (port and id from the settings file) | `401`; the dot does not change |
+| H17 | Same request with the wrong tab id | `404` |
+| H18 | Turn off wifi, send a prompt | Status still tracks (hooks are local); Claude shows its own network error |
+| H19 | Resume a session (restart the app on a Claude tab with a transcript) | Hooks are attached to the resumed session (send a prompt: dot goes Working → Done) |
+
 ## 10. Security checks
 
 | ID | Steps | Expected |
@@ -221,7 +247,9 @@ If S1–S5 fail, stop and fix before continuing.
 - Renaming a tab doesn't rename the session inside Claude Code.
 - Closing a tab removes it from the saved workspace (the Claude transcript remains on disk).
 - Command quoting targets zsh/bash; Windows PowerShell isn't supported yet.
-- No dropdown for resuming past sessions, no status notifications, and no split panes yet.
+- Status is shown as a dot only: no notification sound, OS notification, or floating emote yet.
+- Claude Code's `SessionStart` hook isn't delivered to HTTP hooks (verified on 2.1.346), so a freshly started tab stays grey until its first prompt.
+- No dropdown for resuming past sessions and no split panes yet.
 
 ## Test run log
 

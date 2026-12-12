@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { SavedSession, TerminalSpawnOptions } from '../shared/types'
+import type { SavedSession, SessionStatus, TerminalSpawnOptions } from '../shared/types'
 
 const api = {
   spawn: (opts: TerminalSpawnOptions): Promise<void> => ipcRenderer.invoke('terminal:spawn', opts),
@@ -11,6 +11,11 @@ const api = {
   resize: (id: string, cols: number, rows: number): void =>
     ipcRenderer.send('terminal:resize', id, cols, rows),
   kill: (id: string): void => ipcRenderer.send('terminal:kill', id),
+  onStatus: (cb: (id: string, status: SessionStatus) => void): (() => void) => {
+    const fn = (_: unknown, id: string, status: SessionStatus): void => cb(id, status)
+    ipcRenderer.on('session:status', fn)
+    return () => ipcRenderer.removeListener('session:status', fn)
+  },
   onData: (cb: (id: string, data: string) => void): (() => void) => {
     const fn = (_: unknown, id: string, data: string): void => cb(id, data)
     ipcRenderer.on('terminal:data', fn)

@@ -14,8 +14,7 @@ describe('isUuid', () => {
 
 describe('shellQuote', () => {
   it('wraps in single quotes', () => expect(shellQuote('hello world')).toBe(`'hello world'`))
-  it('escapes embedded single quotes', () =>
-    expect(shellQuote(`it's`)).toBe(`'it'\\''s'`))
+  it('escapes embedded single quotes', () => expect(shellQuote(`it's`)).toBe(`'it'\\''s'`))
   it('neutralizes shell metacharacters', () =>
     expect(shellQuote('$(whoami) `id` ; &&')).toBe(`'$(whoami) \`id\` ; &&'`))
 })
@@ -48,6 +47,16 @@ describe('buildClaudeCommand', () => {
   it('quotes names containing quotes and shell syntax', () => {
     const cmd = buildClaudeCommand({ sessionId: ID, name: `x'; touch /tmp/pwn; '`, resume: false })
     expect(cmd).toBe(`claude --session-id ${ID} --name 'x'\\''; touch /tmp/pwn; '\\'''`)
+  })
+
+  it('adds a quoted --settings path to new and resumed sessions', () => {
+    const settingsPath = '/Users/me/Library/Application Support/app/hooks/t.json'
+    expect(buildClaudeCommand({ sessionId: ID, name: 'x', resume: false, settingsPath })).toBe(
+      `claude --session-id ${ID} --name 'x' --settings '${settingsPath}'`
+    )
+    expect(buildClaudeCommand({ sessionId: ID, name: 'x', resume: true, settingsPath })).toBe(
+      `claude --resume ${ID} --settings '${settingsPath}'`
+    )
   })
 
   it('throws on an invalid session id', () => {
