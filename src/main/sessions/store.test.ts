@@ -2,81 +2,102 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { SavedSession } from '../../shared/types'
-import { SessionStore } from './store'
+import type { SavedSession, WorkspaceState } from '../../shared/types'
+import { WorkspaceStore } from './store'
 
-const make = (id: string, extra: Partial<SavedSession> = {}): SavedSession => ({
+const shell = (id: string, name = `Shell ${id}`): SavedSession => ({
   id,
-  name: `Session ${id}`,
+  name,
   kind: 'shell',
-  cwd: '/tmp',
-  ...extra
+  cwd: '~'
+})
+const state = (): WorkspaceState => ({
+  workspaces: [
+    {
+      id: 'w1',
+      name: 'API',
+      emoji: '🚀',
+      sessions: [shell('a'), shell('b')],
+      activeSessionId: 'b'
+    },
+    { id: 'w2', name: 'Docs', emoji: '🌿', sessions: [shell('c')], activeSessionId: 'c' }
+  ],
+  activeWorkspaceId: 'w2'
 })
 
-let dir: string
-let file: string
-let store: SessionStore
+let dir: string, file: string, legacy: string
+let n: number
+const makeId = () => `gen-${++n}`
+let store: WorkspaceStore
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'ant-store-'))
-  file = join(dir, 'nested', 'sessions.json')
-  store = new SessionStore(file)
+  n = 0
+  dir = mkdtempSync(join(tmpdir(), 'ant-ws-'))
+  file = join(dir, 'nested', 'workspaces.json')
+  legacy = join(dir, 'sessions.json')
+  store = new WorkspaceStore(file, legacy, makeId)
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-describe('SessionStore', () => {
-  it('returns an empty list when the file does not exist', () => {
-    expect(store.list()).toEqual([])
+describe('WorkspaceStore', () => {
+  it('creates a fresh workspace with one shell when nothing is saved', () => {
+    const s = store.load()
+    expect(s.workspaces).toHaveLength(1)
+    expect(s.workspaces[0].sessions).toHaveLength(1)
+    expect(s.workspaces[0].sessions[0].kind).toBe('shell')
+    expect(s.activeWorkspaceId).toBe(s.workspaces[0].id)
   })
 
-  it('saves and lists sessions, creating parent directories', () => {
-    store.save(make('a'))
-    store.save(make('b', { kind: 'claude', claudeSessionId: 'x' }))
-    expect(store.list().map((s) => s.id)).toEqual(['a', 'b'])
-  })
-
-  it('replaces a session with the same id and keeps its position (rename)', () => {
-    store.save(make('a'))
-    store.save(make('b'))
-    store.save(make('a', { name: 'Renamed' }))
-    const list = store.list()
-    expect(list.map((s) => s.id)).toEqual(['a', 'b'])
-    expect(list[0].name).toBe('Renamed')
-  })
-
-  it('removes a session', () => {
-    store.save(make('a'))
-    store.save(make('b'))
-    store.remove('a')
-    expect(store.list().map((s) => s.id)).toEqual(['b'])
-  })
-
-  it('removing an unknown id is a no-op', () => {
-    store.save(make('a'))
-    store.remove('nope')
-    expect(store.list()).toHaveLength(1)
-  })
-
-  it('survives a corrupt file', () => {
-    store.save(make('a'))
-    writeFileSync(file, '{ not json')
-    expect(store.list()).toEqual([])
-    store.save(make('b')) // and can recover by writing again
-    expect(store.list().map((s) => s.id)).toEqual(['b'])
-  })
-
-  it('drops malformed entries but keeps valid ones', () => {
-    writeFileSync(
-      file.replace('nested/', ''),
-      JSON.stringify([make('ok'), { id: 1 }, null, 'str', { ...make('bad'), kind: 'weird' }])
-    )
-    const s = new SessionStore(file.replace('nested/', ''))
-    expect(s.list().map((x) => x.id)).toEqual(['ok'])
+  it('round-trips saved state, creating parent directories', () => {
+    store.save(state())
+    expect(store.load()).toEqual(state())
   })
 
   it('writes valid JSON and leaves no temp file behind', () => {
-    store.save(make('a'))
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toHaveLength(1)
+    store.save(state())
+    expect(JSON.parse(readFileSync(file, 'utf8')).workspaces).toHaveLength(2)
     expect(() => readFileSync(`${file}.tmp`)).toThrow()
+  })
+
+  it('refuses to persist garbage and keeps the previous good file', () => {
+    store.save(state())
+    expect(store.save({ workspaces: 'nope' })).toBeNull()
+    expect(store.save(null)).toBeNull()
+    expect(store.load()).toEqual(state())
+  })
+
+  it('survives a corrupt file', () => {
+    store.save(state())
+    writeFileSync(file, '{ not json')
+    expect(store.load().workspaces).toHaveLength(1) // fresh default
+    expect(store.save(state())).not.toBeNull() // and can recover by writing again
+    expect(store.load()).toEqual(state())
+  })
+
+  it('migrates the old flat tab list into one workspace, leaving the old file alone', () => {
+    const old = [
+      shell('x', 'API refactor'),
+      { ...shell('y', 'Claude'), kind: 'claude', claudeSessionId: 'u' }
+    ]
+    writeFileSync(legacy, JSON.stringify(old))
+    const s = store.load()
+    expect(s.workspaces).toHaveLength(1)
+    expect(s.workspaces[0].sessions.map((x) => x.name)).toEqual(['API refactor', 'Claude'])
+    expect(JSON.parse(readFileSync(legacy, 'utf8'))).toEqual(old)
+  })
+
+  it('prefers the new file over the legacy one', () => {
+    writeFileSync(legacy, JSON.stringify([shell('old')]))
+    store.save(state())
+    expect(store.load().workspaces).toHaveLength(2)
+  })
+
+  it('ignores a legacy file with no valid tabs', () => {
+    writeFileSync(legacy, JSON.stringify([{ id: 1 }, null]))
+    expect(store.load().workspaces[0].sessions[0].id).toMatch(/^gen-/)
+  })
+
+  it('works with no legacy file configured', () => {
+    expect(new WorkspaceStore(file, null, makeId).load().workspaces).toHaveLength(1)
   })
 })

@@ -1,0 +1,152 @@
+import { useEffect, useState } from 'react'
+import type { AlertKind } from '@shared/alerts'
+import type { SessionStatus, Workspace } from '@shared/types'
+import { EMOJI_PALETTE, aggregateStatus } from '@shared/workspaces'
+import RenameInput from './RenameInput'
+import StatusDot from './StatusDot'
+
+interface Props {
+  workspaces: Workspace[]
+  activeId: string
+  statuses: Record<string, SessionStatus>
+  attention: Record<string, AlertKind>
+  onSelect: (id: string) => void
+  onRename: (id: string, name: string) => void
+  onEmoji: (id: string, emoji: string) => void
+  onClose: (id: string) => void
+}
+
+/** The strongest unseen alert among a workspace's terminals ("needs input" beats "done"). */
+function workspaceAttention(w: Workspace, attention: Record<string, AlertKind>): AlertKind | null {
+  const kinds = w.sessions.map((s) => attention[s.id])
+  return kinds.includes('waiting') ? 'waiting' : kinds.includes('done') ? 'done' : null
+}
+
+export default function WorkspaceTabs(p: Props) {
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [pickerFor, setPickerFor] = useState<string | null>(null)
+
+  return (
+    <>
+      {p.workspaces.map((w) => {
+        const claude = w.sessions.filter((s) => s.kind === 'claude')
+        const attn = workspaceAttention(w, p.attention)
+        return (
+          <div
+            key={w.id}
+            className={`tab wtab ${w.id === p.activeId ? 'active' : ''} ${attn ? 'attn' : ''}`}
+            onClick={() => p.onSelect(w.id)}
+            onDoubleClick={() => setEditingId(w.id)}
+            title="Double-click to rename"
+          >
+            <button
+              className="emoji"
+              title="Change emoji"
+              aria-label={`Change emoji for ${w.name}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                setPickerFor(pickerFor === w.id ? null : w.id)
+              }}
+            >
+              {w.emoji}
+              {attn && <span className="bubble">{attn === 'waiting' ? '❓' : '✅'}</span>}
+            </button>
+            {claude.length > 0 && (
+              <StatusDot status={aggregateStatus(claude.map((s) => p.statuses[s.id] ?? 'idle'))} />
+            )}
+            {editingId === w.id ? (
+              <RenameInput
+                initial={w.name}
+                onDone={(v) => {
+                  setEditingId(null)
+                  p.onRename(w.id, v)
+                }}
+              />
+            ) : (
+              <span>{w.name}</span>
+            )}
+            <span className="count" title={`${w.sessions.length} terminal(s)`}>
+              {w.sessions.length}
+            </span>
+            <button
+              className="close"
+              aria-label={`Close ${w.name}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                p.onClose(w.id)
+              }}
+            >
+              ×
+            </button>
+            {pickerFor === w.id && (
+              <EmojiPicker
+                current={w.emoji}
+                onPick={(emoji) => {
+                  setPickerFor(null)
+                  p.onEmoji(w.id, emoji)
+                }}
+                onClose={() => setPickerFor(null)}
+              />
+            )}
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
+function EmojiPicker({
+  current,
+  onPick,
+  onClose
+}: {
+  current: string
+  onPick: (emoji: string) => void
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <>
+      <div
+        className="pick-backdrop"
+        onMouseDown={(e) => {
+          e.stopPropagation()
+          onClose()
+        }}
+      />
+      <div
+        className="emoji-pop"
+        role="dialog"
+        aria-label="Choose an emoji"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="emoji-grid">
+          {EMOJI_PALETTE.map((e) => (
+            <button
+              key={e}
+              className={e === current ? 'picked' : ''}
+              onClick={() => onPick(e)}
+              aria-label={`Use ${e}`}
+            >
+              {e}
+            </button>
+          ))}
+        </div>
+        <input
+          className="emoji-custom"
+          placeholder="Or type/paste any emoji…"
+          aria-label="Custom emoji"
+          autoFocus
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && e.currentTarget.value.trim()) onPick(e.currentTarget.value)
+          }}
+        />
+      </div>
+    </>
+  )
+}

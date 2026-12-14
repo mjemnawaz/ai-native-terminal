@@ -1,6 +1,6 @@
 # Manual Testing Suite
 
-Covers everything the app does today: tabbed shells, named Claude sessions, tab rename, and workspace restore. Automated tests (`npm test`) cover the logic modules; this suite covers the UI and the Electron/PTY integration that they can't.
+Covers everything the app does today: workspaces (a tab each, with an emoji), terminals inside them switched from a floating draggable chip, named Claude sessions, live status, alerts across workspaces, rename, and restore. Automated tests (`npm test`) cover the logic modules; this suite covers the UI and the Electron/PTY integration that they can't.
 
 **Run time:** ~30 minutes for the full suite, ~5 minutes for the smoke test (section 1).
 
@@ -15,11 +15,17 @@ Useful commands used below:
 
 | Purpose | Command |
 |---|---|
-| Saved sessions file | `cat ~/Library/Application\ Support/ai-native-terminal/sessions.json` |
+| Saved workspaces file | `cat ~/Library/Application\ Support/ai-native-terminal/workspaces.json` |
 | Reset alert settings | DevTools console: `localStorage.removeItem('ant.alertPrefs')`, then reload |
-| Reset saved state | quit the app, then `rm ~/Library/Application\ Support/ai-native-terminal/sessions.json` |
+| Reset saved state | quit the app, then `rm ~/Library/Application\ Support/ai-native-terminal/{workspaces,sessions}.json` (both: `sessions.json` is the legacy format and would be re-adopted) |
+| Reset switcher position | DevTools console: `localStorage.removeItem('ant.switcherY')`, then reload |
+| Test without touching your real data | `npx electron . --user-data-dir=/tmp/ant-test` |
 | List Claude transcripts | `ls ~/.claude/projects/*/*.jsonl` |
 | List running processes from the app | `pgrep -fl "claude\|zsh"` |
+
+**Terminology.** A **workspace** is one tab in the top bar (emoji + name + terminal count). A **terminal** is one shell or Claude session inside a workspace. The **chip** is the small emoji button on the right edge; hovering it expands a column of **squares**, one per terminal in the current workspace.
+
+**Older sections:** cases written before workspaces existed say "tab" for a terminal. Read that as a terminal (a square in the switcher), and "new tab" as adding one with the `$` square.
 
 **Reset saved state before each section marked ⟲.** Mark each case Pass / Fail / Blocked and note the date and macOS version at the bottom.
 
@@ -29,44 +35,119 @@ Useful commands used below:
 
 | ID | Steps | Expected |
 |---|---|---|
-| S1 | ⟲ Reset state, run `npm run dev` | Window opens, dark theme, one tab "Shell 1" with a `$` icon, active |
+| S1 | ⟲ Reset state, run `npm run dev` | Window opens, dark theme, one workspace tab (emoji + "Workspace 1" + count 1), one shell terminal, and a small emoji chip on the right edge |
 | S2 | Type `echo hello` + Enter | `hello` printed, cursor returns to a prompt |
-| S3 | Click `+` | Second tab "Shell 2" appears and becomes active, with a working prompt |
-| S4 | Click ✦ New Claude session → Start (defaults) | Third tab "Claude" with a ✦ icon; Claude Code starts in the terminal |
-| S5 | Quit the app (⌘Q), relaunch | All three tabs return |
+| S3 | Hover the chip, click the `$` square at the bottom of the column | A second terminal "Shell 2" is added and shown; the workspace count becomes 2 |
+| S4 | Click ✦ New Claude session → Start (defaults) | A third terminal "Claude" in the same workspace (✦); Claude Code starts in it |
+| S5 | Quit the app (⌘Q), relaunch | The workspace returns with all three terminals |
 
 If S1–S5 fail, stop and fix before continuing.
 
-## 2. Shell tabs
+## 2. Shell terminals
 
 ⟲ Reset state.
 
 | ID | Steps | Expected |
 |---|---|---|
-| T1 | Launch the app | Exactly one tab; shell starts in your home directory (`pwd`) |
-| T2 | Click `+` three times | Tabs are named Shell 2, 3, 4; each new tab is active |
+| T1 | Launch the app | Exactly one terminal (in one workspace); shell starts in your home directory (`pwd`) |
+| T2 | Use the switcher's `$` square three times | Terminals are named Shell 2, 3, 4; each new one is shown |
 | T3 | In tab A run `cd /tmp`, switch to tab B, run `pwd` | Tab B is still in home: shells are independent |
 | T4 | Run `sleep 60` in tab A, switch away and back | Output and the running command are preserved; typing still works after it finishes |
 | T5 | Run `seq 1 2000` | Output scrolls; scrollback works with trackpad/mouse wheel |
 | T6 | Run `vim` (or `top`), then quit it | Full-screen app renders correctly and restores the screen on exit |
 | T7 | Run `exit` (or Ctrl+D) in a tab | The tab closes automatically; other tabs are unaffected; no crash dialog |
 | T7b | Run `false`, then `exit` (exit code 1) | The tab stays open and shows `[process exited with code 1]` |
-| T7c | Close the only tab with `exit` | A fresh shell tab opens (the window is never empty) |
-| T8 | Click × on a middle tab | Tab closes; focus moves to the last remaining tab; other tabs unaffected |
-| T9 | Close every tab one by one | When the last closes, a fresh shell tab appears (the window is never empty) |
+| T7c | Close the only terminal in a workspace with `exit` | A fresh "Shell 1" appears in that workspace (it is never empty) |
+| T8 | Hover the chip and click × on a middle square's label | Terminal closes; the previous square becomes active; the others are unaffected |
+| T9 | Close every terminal in a workspace one by one | When the last closes, a fresh "Shell 1" appears in that workspace (never empty) |
 | T10 | Type unicode and emoji (`echo héllo 你好 🎉`) | Characters render correctly |
 | T11 | Paste multi-line text into the prompt | Pasted as typed; no stray characters |
 | T12 | Press Ctrl+C during `sleep 60` | Command interrupted |
 | T13 | Run `echo $TERM` | `xterm-256color` |
 | T14 | Run `ls --color=auto` or `ls -G` | Colors render |
 | T15 | Launch with `npm run dev` and open a new tab, or relaunch | The terminal shows only a fresh prompt: **no `[process exited]` line above it** (regression: dev-mode double mount leaked a dead shell's exit event) |
-| T16 | Click another tab | Cursor is in that terminal immediately; typing works with no extra click |
-| T17 | Click `+` or finish the New Claude session dialog | Cursor is in the new tab's terminal; typing works immediately |
-| T18 | Click the tab you're already on | Cursor returns to the terminal |
-| T19 | Close a tab, cancel the dialog (Esc), or finish a rename | Cursor ends up in the active terminal each time |
-| T20 | Double-click a tab to rename | Rename input keeps focus (the terminal must not steal it) |
+| T16 | Click a different workspace tab, or a different square in the switcher | Cursor is in that terminal immediately; typing works with no extra click |
+| T17 | Add a terminal with the `$` square, or finish the New Claude session dialog | Cursor is in the new terminal; typing works immediately |
+| T18 | Click the workspace tab or square you're already on | Cursor returns to the terminal |
+| T19 | Close a terminal or workspace, cancel the dialog (Esc), or finish a rename | Cursor ends up in the visible terminal each time |
+| T20 | Double-click a workspace tab or a square to rename | Rename input keeps focus (the terminal must not steal it) |
 | T21 | Click `+` three times, quit, relaunch, click `+` again | Names are Shell 2, 3, 4, then Shell 5: unique, never a repeated "Shell 1" |
-| T22 | Fresh state (⟲), launch in dev mode, quit, relaunch | Exactly one tab both times (no duplicate initial shell saved) |
+| T22 | Fresh state (⟲), launch in dev mode, quit, relaunch | Exactly one workspace with one terminal both times (no duplicate initial shell saved) |
+
+## 2b. Workspaces
+
+⟲ Reset state.
+
+| ID | Steps | Expected |
+|---|---|---|
+| W1 | Launch | One workspace tab: an emoji, "Workspace 1", a count badge `1`, and a × |
+| W2 | Click `+` in the top bar | "Workspace 2" appears, becomes active, has a **different emoji** from Workspace 1 and its own fresh shell |
+| W3 | Click between workspace tabs | The visible terminal changes; each workspace remembers its own active terminal |
+| W4 | In Workspace 1 run `sleep 120`, switch to Workspace 2, wait, switch back | The command is still running (shells survive switching); scrollback intact |
+| W5 | Double-click a workspace tab name, type a name, press Enter | Renamed. Esc cancels; blank is rejected; clicking elsewhere commits |
+| W6 | Click the emoji on a tab | A picker opens with 12 emoji and a text box; the current one is outlined |
+| W7 | Pick an emoji | The tab, the chip, and future alerts use it |
+| W8 | Type or paste `🔥🔥🔥` into the picker box and press Enter | Only the first emoji (🔥) is used |
+| W9 | Paste a multi-part emoji such as 🧑‍💻 or 👨‍👩‍👧 | It stays intact (not split into pieces) |
+| W10 | Press Esc or click outside the picker | It closes with no change |
+| W11 | Create 13+ workspaces | Emoji repeat only after all 12 palette emoji are used; nothing breaks |
+| W12 | Close a workspace with only shells (×) | It closes immediately; its shells are killed (`pgrep -fl zsh`) |
+| W13 | Close a workspace containing a Claude terminal | A confirmation appears. Cancel keeps everything; OK closes it and ends the Claude process; the transcript remains in `~/.claude/projects` |
+| W14 | Close the only workspace | A fresh "Workspace 1" with one shell appears (never empty) |
+| W15 | Close the active workspace | The previous neighbour becomes active (or the next, if it was first) |
+| W16 | Click **✦ New Claude session** while in Workspace 2 | The new terminal is added to Workspace 2, not Workspace 1 |
+| W17 | Workspace with Claude terminals | Its tab shows one status dot: needs-input beats working beats done beats idle |
+| W18 | Workspace with only shells | No status dot |
+| W19 | Very long workspace name (80+ chars) | Tab truncates cleanly; layout holds |
+| W20 | 10+ workspaces | Tab bar stays usable (note any overflow behaviour) |
+
+## 2c. Floating terminal switcher
+
+⟲ Reset state; add a few terminals to the workspace first.
+
+| ID | Steps | Expected |
+|---|---|---|
+| F1 | Look at the right edge with the mouse elsewhere | Only a small, slightly faded chip showing the workspace emoji |
+| F2 | Hover the chip | A column of small squares expands, one per terminal, plus `$` and `✦` add squares at the bottom |
+| F3 | Move the pointer from the chip down into the column | It stays open (no flicker or gap) |
+| F4 | Move the pointer away | The column collapses |
+| F5 | Hover one square | Its full title slides out to the left with a × |
+| F6 | Check square text | Initials of the title ("API server" → `AS`, "Shell 1" → `S1`, one word → first two letters) |
+| F7 | Click a square | That terminal is shown and keyboard focus moves into it immediately; the square is outlined |
+| F8 | Double-click a square (or its title) | Inline rename input appears with the text selected; Enter commits, Esc cancels, blank is rejected |
+| F9 | Rename, then check the square text | The initials update |
+| F10 | Click × on a square's title | That terminal closes |
+| F11 | Click the `$` square | New shell in **this** workspace, shown immediately |
+| F12 | Click the `✦` square | The New Claude session dialog opens; the result lands in this workspace |
+| F13 | Drag the chip up and down | It follows the pointer, only vertically, staying on the right edge; the column is hidden while dragging |
+| F14 | Drag past the top and bottom | It stops with a small margin; it never leaves the window |
+| F15 | Release after dragging | The column does **not** pin open; the position is remembered after relaunch |
+| F16 | Plain click on the chip (no drag) | The column pins open and stays after you move away |
+| F17 | With it pinned: press Esc, or click elsewhere | It closes |
+| F18 | Drag the chip near the bottom and hover it | The column opens **upward** and stays fully inside the window |
+| F19 | Shrink the window height a lot | The chip stays inside the window; no overlap with the tab bar |
+| F20 | Tab to the chip with the keyboard | Column opens on focus; squares are reachable and activate with Enter/Space |
+| F21 | Switch workspaces | The chip's emoji and the squares change to that workspace's terminals |
+| F22 | Switcher over busy terminal output at the far right | Chip doesn't make text unreadable; you can drag it out of the way |
+| F23 | Workspace with 15+ terminals | Column still fits (scrolls/overflows gracefully; note behaviour) |
+| F24 | Reduce Motion enabled | Bubble bounce and label slide-out animations are disabled |
+
+## 2d. Cross-workspace alerts (G1–G10)
+
+Needs two workspaces, each with a Claude terminal (or use hooks via `curl` as in H16). Watch which emoji appears.
+
+| ID | Steps | Expected |
+|---|---|---|
+| G1 | Watch Workspace 1; make the Claude terminal in Workspace 2 ask for permission | Chime, OS notification, and a burst of emotes: Workspace 2's emoji, ❓, Workspace 2's emoji |
+| G2 | After X-A, look at the tab bar | Workspace 2's tab has a ❓ bubble and a yellow underline; Workspace 1's has none |
+| G3 | Open Workspace 2 (don't click the square yet) | The Claude square shows the ❓ bubble and a waiting dot; the chip also shows the bubble if the terminal is not the active one |
+| G4 | Click that square | Bubbles clear everywhere |
+| G5 | A terminal in Workspace 2 finishes while you watch Workspace 1 | Same channels with ✅ and the workspace emoji; bubble is ✅ |
+| G6 | Alerts from two workspaces at once | Both bursts show with their own emoji; tabs show separate bubbles |
+| G7 | Click the OS notification while in another workspace | App jumps to that workspace and terminal |
+| G8 | Notification text | Reads "<emoji> <workspace name> · <terminal name> needs your input" |
+| G9 | Rename the workspace and terminal, trigger again | New names and emoji used |
+| G10 | Mute everything in 🔔 | Bubbles still appear (silent); no chime, emote, or notification |
 
 ## 3. Resize and layout
 
@@ -77,8 +158,8 @@ If S1–S5 fail, stop and fix before continuing.
 | R3 | Resize while a *background* tab is open, then switch to it | That tab is correctly sized on switch (no tiny/cut-off terminal) |
 | R4 | Run `vim`, resize the window | Vim redraws to the new size |
 | R5 | Maximize and enter full screen (green button) | Layout stays intact |
-| R6 | Drag the window by the empty tab-bar area | Window moves; clicking a tab or button does **not** drag |
-| R7 | (macOS) Check the traffic-light buttons | They don't overlap the first tab |
+| R6 | Drag the window by the empty tab-bar area | Window moves; clicking a workspace tab, emoji, or button does **not** drag |
+| R7 | (macOS) Check the traffic-light buttons | They don't overlap the first workspace tab |
 
 ## 4. New Claude session
 
@@ -112,19 +193,19 @@ If S1–S5 fail, stop and fix before continuing.
 
 | ID | Steps | Expected |
 |---|---|---|
-| N1 | Double-click a tab name | Name becomes an input with the text selected |
-| N2 | Type a new name, press Enter | Tab shows the new name |
+| N1 | Double-click a square (or its title in the switcher) | Name becomes an input with the text selected |
+| N2 | Type a new name, press Enter | The square's title and initials update |
 | N3 | Double-click, type a name, click elsewhere | Rename is saved (commit on blur) |
 | N4 | Double-click, type a name, press Esc | Original name is kept |
 | N5 | Double-click, clear the field, press Enter | Original name is kept (blank rejected) |
 | N6 | Rename to the same name | No change, no error |
 | N7 | Rename to only spaces | Original name is kept |
-| N8 | Click inside the rename input | Tab does not switch or lose the input |
+| N8 | Click inside the rename input | Nothing switches and the input keeps focus |
 | N9 | Rename while the terminal is running a command | Terminal is **not** restarted or cleared (output and process preserved) |
-| N10 | Rename a tab, then check `sessions.json` | New name is saved |
-| N11 | Rename a Claude tab, quit, relaunch | New name persists on the tab |
+| N10 | Rename a terminal, then check `workspaces.json` | New name is saved |
+| N11 | Rename a Claude terminal, quit, relaunch | New name persists |
 | N12 | Rename a Claude tab, then resume it | Tab shows the new name. Note whether Claude's own `/resume` list still shows the *original* name (known limitation: only the tab name changes) |
-| N13 | Start rename and click × on the same tab | Tab closes cleanly; no error |
+| N13 | Start rename and click × on the same terminal's label | Terminal closes cleanly; no error |
 
 ## 6. Persistence and restore
 
@@ -132,20 +213,32 @@ If S1–S5 fail, stop and fix before continuing.
 
 | ID | Steps | Expected |
 |---|---|---|
-| P1 | Create: 1 shell, 1 Claude session "A" (send a prompt), 1 Claude session "B" (send no prompt). Quit with ⌘Q, relaunch | Three tabs return, in the same order, with the same names and icons |
+| P1 | Create: 1 shell, Claude session "A" (send a prompt), Claude session "B" (no prompt) in one workspace, plus a second workspace with an emoji and a rename. Quit with ⌘Q, relaunch | Both workspaces return with the same names, emoji, terminals and order; the active workspace and each workspace's active terminal are restored |
 | P2 | After P1, check "A" | Terminal runs `claude --resume <uuid>` and the previous conversation is restored |
 | P3 | After P1, check "B" (never prompted) | Starts a fresh session with `--session-id` (no "No conversation found" error) |
-| P4 | Close a tab, quit, relaunch | The closed tab does **not** return |
+| P4 | Close a terminal or a whole workspace, quit, relaunch | It does **not** return |
 | P5 | Rename a tab, quit, relaunch | Renamed name is kept |
-| P6 | Check `sessions.json` after each action | Valid JSON array; entries match the open tabs |
+| P6 | Check `workspaces.json` after each action | Valid JSON `{workspaces, activeWorkspaceId}`; matches what is on screen |
 | P7 | Close the window with the red button (not ⌘Q), reopen from the Dock | Tabs return (macOS keeps the app alive) |
-| P8 | Force-quit during activity (`pkill -9 -f ai-native-terminal/node_modules/electron`), relaunch | App starts; `sessions.json` is valid JSON (no half-written file); no `sessions.json.tmp` left over |
-| P9 | Quit, corrupt the file: `echo '{ not json' > ~/Library/Application\ Support/ai-native-terminal/sessions.json`, relaunch | App starts with a single fresh shell tab; no crash |
-| P10 | Quit, replace the file with `[{"id":1},null,"x"]`, relaunch | Same as P9: bad entries ignored, fresh tab created |
-| P11 | Quit, delete the file, relaunch | One fresh shell tab |
+| P8 | Force-quit during activity (`pkill -9 -f ai-native-terminal/node_modules/electron`), relaunch | App starts; `workspaces.json` is valid JSON (no half-written file); no `workspaces.json.tmp` left over |
+| P9 | Quit, corrupt the file: `echo '{ not json' > ~/Library/Application\ Support/ai-native-terminal/workspaces.json`, relaunch | App starts with one fresh workspace and shell; no crash (a leftover legacy `sessions.json` may be adopted instead: see M3) |
+| P10 | Quit, replace the file with `{"workspaces":[null,{"id":1}]}`, relaunch | Same as P9: bad entries ignored, fresh workspace created |
+| P11 | Quit, delete `workspaces.json` (and `sessions.json`), relaunch | One fresh workspace with one shell |
 | P12 | Save a Claude tab with cwd `/tmp/gone` (create the dir first, then delete it after quitting), relaunch | Tab opens in your home directory instead of failing |
 | P13 | Quit, delete the Claude transcript for session "A" from `~/.claude/projects/`, relaunch | "A" starts a new session with `--session-id` instead of a resume error |
-| P14 | Open ~10 tabs, quit, relaunch | All 10 restore and all start shells (watch for slow startup) |
+| P14 | Open ~10 terminals across 3 workspaces, quit, relaunch | All restore and start shells (watch for slow startup) |
+
+## 6b. Migration from the old flat tabs
+
+Back up first: `cp ~/Library/Application\ Support/ai-native-terminal/sessions.json /tmp/`. Use an isolated profile if you have live sessions.
+
+| ID | Steps | Expected |
+|---|---|---|
+| M1 | Start with a `sessions.json` of several tabs and **no** `workspaces.json`; launch | One workspace "Workspace 1" containing all of them, in order, with their names and kinds |
+| M2 | Check `sessions.json` afterwards | Unchanged (never modified or deleted) |
+| M3 | Launch again after M1 | Uses `workspaces.json`; changes to `sessions.json` are ignored |
+| M4 | Legacy Claude tabs | Resume with `claude --resume <uuid>` as before |
+| M5 | Legacy file containing garbage | Ignored; one fresh workspace |
 
 ## 7. Process lifecycle and cleanup
 
@@ -172,7 +265,7 @@ If S1–S5 fail, stop and fix before continuing.
 | K6 | In the dialog press Tab | Moves Name → Directory → Browse → Cancel → Start |
 | K7 | In the dialog press Enter in the Directory field | Submits (does not open Browse) |
 | K8 | In Claude, use Shift+Enter, `/` commands, Esc | Behave the same as in Terminal.app |
-| K9 | Switch tabs, then immediately type | Keystrokes go to the newly active terminal |
+| K9 | Switch workspaces or terminals, then immediately type | Keystrokes go to the newly shown terminal |
 
 ## 9. Edge cases and error handling
 
@@ -220,34 +313,34 @@ Needs a Claude tab (see 9b). Use **🔔 → Test in 4s** to trigger an alert wit
 | ID | Steps | Expected |
 |---|---|---|
 | A1 | Click 🔔 | Menu with Sound, Notifications (when away), Floating emotes (when watching), and two test buttons. Esc or a click outside closes it |
-| A2 | Watching a Claude tab: 🔔 → **Test now** | A soft two-note chime plays and ❓❗❓ float up from the bottom-right and fade out in ~2 s. No OS notification |
-| A3 | Wait for a real Claude reply to finish while watching that tab | Soft chime plus ✅✨✅ floating up |
-| A4 | Trigger a real permission prompt while watching | Soft chime plus ❓ emotes at the same moment the dialog appears |
-| A5 | 🔔 → **Test in 4s**, then switch to another tab | Louder chime and an OS notification "<name> needs your input". The tab gets a yellow underline. **No emote** |
+| A2 | Watching a Claude terminal: 🔔 → **Test now** | A soft two-note chime plays and a burst floats up from the bottom-right and fades in ~2 s: the workspace's emoji, ❓, the workspace's emoji. No OS notification |
+| A3 | Wait for a real Claude reply to finish while watching that terminal | Soft chime plus the workspace's emoji, ✅, the workspace's emoji floating up |
+| A4 | Trigger a real permission prompt while watching | Soft chime plus the ❓ burst at the same moment the dialog appears |
+| A5 | 🔔 → **Test in 4s**, then switch to a different **workspace** (or terminal) | Louder chime, an OS notification "<emoji> <workspace> · <name> needs your input", floating emotes, a bubble on that terminal's square and an underline + bubble on its workspace tab |
 | A6 | Same, but switch to a different app instead | Same as A5; on macOS the Dock icon bounces once (waiting only) |
-| A7 | Click the OS notification | App comes to the front and switches to that tab; the underline clears |
-| A8 | Let a background tab get an alert, then click that tab | Underline clears |
-| A9 | Let a background tab get an alert, then click back into the window while that tab is still active | Underline clears |
-| A10 | Real Claude reply finishes while you're on another tab | Chime, notification "<name> finished", underline |
+| A7 | Click the OS notification | App comes forward and shows that terminal, switching workspace if needed; bubbles clear |
+| A8 | Let a terminal in another workspace get an alert, then click its workspace tab and then its square | Workspace-tab bubble stays until you view that terminal; clicking its square clears both |
+| A9 | Let a background terminal get an alert, then click back into the window while that terminal is still active | Bubble clears |
+| A10 | Real Claude reply finishes while you're on another workspace or terminal | Chime, notification "<emoji> <workspace> · <name> finished", emotes, and bubbles |
 | A11 | Untick **Sound**, run a test | Visuals still appear; silent |
 | A12 | Untick **Floating emotes**, run test now | Chime only |
 | A13 | Untick **Notifications**, run test in 4s elsewhere | Chime and underline, no OS notification |
-| A14 | Untick all three | Bell shows 🔕; background alerts still underline the tab |
+| A14 | Untick all three | Bell shows 🔕; background alerts still show bubbles |
 | A15 | Relaunch after changing settings | Settings are remembered |
 | A16 | Run Test now twice within 1.5 s | Only one alert fires (duplicates suppressed) |
-| A17 | Shell tabs: nothing ever alerts for them | No dot, chime, or emote |
-| A18 | Two Claude tabs: trigger tab B while watching tab A | B gets the notification and underline; A shows no emote |
+| A17 | Shell terminals: nothing ever alerts for them | No dot, chime, emote, or bubble |
+| A18 | Two Claude terminals in different workspaces: trigger B while watching A | You get the chime, the OS notification and emotes bracketed by **B's workspace emoji**; B's tab and square show bubbles; A is unaffected |
 | A19 | macOS System Settings → Reduce Motion on | Emotes fade in place instead of floating |
 | A20 | Click through Focus / Do Not Disturb | OS notification is suppressed by the OS; chime and underline still happen |
-| A21 | Switch tabs while emotes are floating | They disappear with the old tab, with no errors |
-| A22 | Alerts when the notification's tab was closed before you click it | Click focuses the app; nothing breaks |
+| A21 | Switch workspaces or terminals while emotes are floating | Emotes keep floating (they belong to the window, not a terminal); no errors |
+| A22 | Alert for a terminal that was closed before you click its notification | Click focuses the app; nothing breaks |
 
 ## 10. Security checks
 
 | ID | Steps | Expected |
 |---|---|---|
 | X1 | In DevTools Console run `typeof require`, `typeof process` | `undefined` (no Node access in the renderer) |
-| X2 | In DevTools run `Object.keys(window.api)` | Exactly: spawn, listSessions, saveSession, removeSession, pickDirectory, write, resize, kill, onStatus, notify, onActivateTab, onData, onExit (13 keys). Update this row whenever `src/preload/index.ts` changes |
+| X2 | In DevTools run `Object.keys(window.api)` | Exactly: spawn, loadWorkspaces, saveWorkspaces, pickDirectory, write, resize, kill, onStatus, notify, onActivateTab, onData, onExit (12 keys). Update this row whenever `src/preload/index.ts` changes |
 | X3 | In DevTools run `window.api.spawn({id:'x',cols:80,rows:24,claude:{sessionId:'; touch /tmp/x',name:'a'}})` | Terminal shows `[could not start Claude: Invalid Claude session id...]`; **`/tmp/x` must not exist**; no Claude command is sent |
 | X4 | Paste a link into a terminal and cmd-click, or run `window.open('https://example.com')` in DevTools | Opens in the default browser, not inside the app |
 | X5 | Check the page's Content-Security-Policy (DevTools → Elements → `<head>`) | `default-src 'self'` is present |
@@ -284,6 +377,8 @@ Needs a Claude tab (see 9b). Use **🔔 → Test in 4s** to trigger an alert wit
 - Alert sounds are synthesized chimes (no custom sound or emote packs yet), and the emote set is fixed.
 - Claude Code's `SessionStart` hook isn't delivered to HTTP hooks (verified on 2.1.346), so a freshly started tab stays grey until its first prompt.
 - No dropdown for resuming past sessions and no split panes yet.
+- Terminals can't be dragged between workspaces yet; there are no keyboard shortcuts for switching workspaces or terminals.
+- The emoji palette has 12 entries (any emoji can be typed in); emoji repeat once all are used.
 
 ## Test run log
 

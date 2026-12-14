@@ -1,14 +1,15 @@
 import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron'
+import { randomUUID } from 'node:crypto'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import os from 'node:os'
 import * as pty from 'node-pty'
-import type { SavedSession, SessionStatus, TerminalSpawnOptions } from '../shared/types'
+import type { SessionStatus, TerminalSpawnOptions } from '../shared/types'
 import { HookServer } from './hooks/server'
 import { buildHookSettings } from './hooks/settings'
 import { nextStatus } from './hooks/status'
 import { buildClaudeCommand } from './sessions/command'
-import { SessionStore } from './sessions/store'
+import { WorkspaceStore } from './sessions/store'
 import { resolveCwd } from './sessions/cwd'
 import { hasTranscript } from './sessions/transcript'
 
@@ -20,7 +21,7 @@ function killTerminal(term: pty.IPty): void {
   killedByApp.add(term)
   term.kill()
 }
-let store: SessionStore
+let store: WorkspaceStore
 let hooks: HookServer | null = null
 const statuses = new Map<string, SessionStatus>()
 
@@ -177,9 +178,10 @@ function registerIpc(): void {
       app.dock?.bounce('informational')
   })
 
-  ipcMain.handle('sessions:list', () => store.list())
-  ipcMain.handle('sessions:save', (_e, session: SavedSession) => store.save(session))
-  ipcMain.handle('sessions:remove', (_e, id: string) => store.remove(id))
+  ipcMain.handle('workspaces:load', () => store.load())
+  ipcMain.handle('workspaces:save', (_e, state: unknown) => {
+    store.save(state) // validated inside; garbage is refused rather than written
+  })
   ipcMain.handle('dialog:pickDirectory', async () => {
     const win = BrowserWindow.getFocusedWindow()
     const opts = { properties: ['openDirectory' as const, 'createDirectory' as const] }
@@ -210,7 +212,11 @@ app.whenReady().then(async () => {
     console.error('hook server failed to start; status detection disabled', err)
     hooks = null
   }
-  store = new SessionStore(join(app.getPath('userData'), 'sessions.json'))
+  store = new WorkspaceStore(
+    join(app.getPath('userData'), 'workspaces.json'),
+    join(app.getPath('userData'), 'sessions.json'), // older flat-tab format, adopted on first run
+    randomUUID
+  )
   registerIpc()
   createWindow()
   app.on('activate', () => {

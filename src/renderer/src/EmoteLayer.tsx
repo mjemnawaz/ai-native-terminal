@@ -1,6 +1,5 @@
 export interface Emote {
   id: string
-  tabId: string
   emoji: string
   /** Horizontal start position, in % of the pane width. */
   left: number
@@ -10,15 +9,17 @@ export interface Emote {
   delay: number
 }
 
-const EMOJI = { waiting: ['❓', '❗', '❓'], done: ['✅', '✨', '✅'] } as const
+const GLYPH = { waiting: '❓', done: '✅' } as const
 
-/** A small burst of floating emotes, like reactions sent to a streamer. */
-export function makeEmotes(kind: 'waiting' | 'done', tabId: string): Emote[] {
-  return EMOJI[kind].map((emoji, i) => ({
+/**
+ * A small burst of floating emotes, like reactions sent to a streamer. The source workspace's
+ * emoji brackets the glyph so you can see where the alert came from.
+ */
+export function makeEmotes(kind: 'waiting' | 'done', workspaceEmoji: string): Emote[] {
+  return [workspaceEmoji, GLYPH[kind], workspaceEmoji].map((emoji, i) => ({
     id: crypto.randomUUID(),
-    tabId,
     emoji,
-    left: 78 + Math.random() * 16,
+    left: 70 + Math.random() * 18,
     drift: Math.round((Math.random() - 0.5) * 70),
     delay: i * 140
   }))

@@ -21,3 +21,19 @@ export interface TerminalSpawnOptions {
   /** When set, launch (or resume) this Claude session inside the shell. */
   claude?: { sessionId: string; name: string }
 }
+
+/** A named group of terminals, shown as one tab in the top bar. */
+export interface Workspace {
+  id: string
+  name: string
+  /** Identifies the workspace in alerts and tabs. */
+  emoji: string
+  sessions: SavedSession[]
+  /** The terminal currently shown when this workspace is active. */
+  activeSessionId: string
+}
+
+export interface WorkspaceState {
+  workspaces: Workspace[]
+  activeWorkspaceId: string
+}

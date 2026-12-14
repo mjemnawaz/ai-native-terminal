@@ -1,0 +1,280 @@
+import { nextName } from './names'
+import type { SavedSession, SessionStatus, Workspace, WorkspaceState } from './types'
+
+export const EMOJI_PALETTE = [
+  '🚀',
+  '🌿',
+  '🔥',
+  '🌊',
+  '⭐',
+  '🧪',
+  '🎯',
+  '🍋',
+  '🦊',
+  '🌸',
+  '🛠️',
+  '🧠'
+] as const
+
+const MAX_NAME = 80
+
+/** First palette emoji not already used; once exhausted, cycle through the palette. */
+export function pickEmoji(used: readonly string[]): string {
+  return (
+    EMOJI_PALETTE.find((e) => !used.includes(e)) ??
+    EMOJI_PALETTE[used.length % EMOJI_PALETTE.length]
+  )
+}
+
+/** The first emoji/character cluster of the input, or '' if blank. */
+export function firstGrapheme(input: string): string {
+  const text = input.trim()
+  if (!text) return ''
+  const Seg = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter
+  if (Seg)
+    return (
+      new Seg(undefined, { granularity: 'grapheme' }).segment(text)[Symbol.iterator]().next().value
+        ?.segment ?? ''
+    )
+  return Array.from(text)[0]
+}
+
+// ---------- construction ----------
+
+export function createShell(id: string, existing: readonly SavedSession[]): SavedSession {
+  return { id, name: nextName(existing.map((s) => s.name)), kind: 'shell', cwd: '~' }
+}
+
+export function createWorkspace(
+  existing: readonly Workspace[],
+  ids: { workspaceId: string; sessionId: string }
+): Workspace {
+  const shell = createShell(ids.sessionId, [])
+  return {
+    id: ids.workspaceId,
+    name: nextName(
+      existing.map((w) => w.name),
+      'Workspace'
+    ),
+    emoji: pickEmoji(existing.map((w) => w.emoji)),
+    sessions: [shell],
+    activeSessionId: shell.id
+  }
+}
+
+export function initialState(ids: { workspaceId: string; sessionId: string }): WorkspaceState {
+  const ws = createWorkspace([], ids)
+  return { workspaces: [ws], activeWorkspaceId: ws.id }
+}
+
+// ---------- validation / migration ----------
+
+export function isSavedSession(value: unknown): value is SavedSession {
+  if (typeof value !== 'object' || value === null) return false
+  const v = value as Record<string, unknown>
+  return (
+    typeof v.id === 'string' &&
+    v.id.length > 0 &&
+    typeof v.name === 'string' &&
+    typeof v.cwd === 'string' &&
+    (v.kind === 'shell' || v.kind === 'claude') &&
+    (v.claudeSessionId === undefined || typeof v.claudeSessionId === 'string')
+  )
+}
+
+const clean = (s: SavedSession): SavedSession => ({ ...s, name: s.name.slice(0, MAX_NAME) })
+
+/**
+ * Validate stored state, dropping anything malformed or duplicated (a duplicate terminal id would
+ * make two terminals fight over one shell). Returns null if nothing usable remains.
+ */
+export function parseState(raw: unknown): WorkspaceState | null {
+  if (
+    typeof raw !== 'object' ||
+    raw === null ||
+    !Array.isArray((raw as { workspaces?: unknown }).workspaces)
+  ) {
+    return null
+  }
+  const input = raw as { workspaces: unknown[]; activeWorkspaceId?: unknown }
+  const seenSessions = new Set<string>()
+  const seenWorkspaces = new Set<string>()
+  const workspaces: Workspace[] = []
+
+  for (const item of input.workspaces) {
+    if (typeof item !== 'object' || item === null) continue
+    const w = item as Record<string, unknown>
+    if (typeof w.id !== 'string' || !w.id || seenWorkspaces.has(w.id) || !Array.isArray(w.sessions))
+      continue
+    const sessions = w.sessions.filter(isSavedSession).filter((s) => {
+      if (seenSessions.has(s.id)) return false
+      seenSessions.add(s.id)
+      return true
+    })
+    if (sessions.length === 0) continue
+    seenWorkspaces.add(w.id)
+    const emoji = typeof w.emoji === 'string' ? firstGrapheme(w.emoji) : ''
+    workspaces.push({
+      id: w.id,
+      name: (typeof w.name === 'string' && w.name.trim()
+        ? w.name.trim()
+        : `Workspace ${workspaces.length + 1}`
+      ).slice(0, MAX_NAME),
+      emoji: emoji || pickEmoji(workspaces.map((x) => x.emoji)),
+      sessions: sessions.map(clean),
+      activeSessionId: sessions.some((s) => s.id === w.activeSessionId)
+        ? (w.activeSessionId as string)
+        : sessions[0].id
+    })
+  }
+  if (workspaces.length === 0) return null
+  const active = workspaces.some((w) => w.id === input.activeWorkspaceId)
+    ? (input.activeWorkspaceId as string)
+    : workspaces[0].id
+  return { workspaces, activeWorkspaceId: active }
+}
+
+/** Wrap the old flat list of tabs (pre-workspaces) into a single workspace. */
+export function migrateLegacy(raw: unknown, workspaceId: string): WorkspaceState | null {
+  if (!Array.isArray(raw)) return null
+  const seen = new Set<string>()
+  const sessions = raw.filter(isSavedSession).filter((s) => !seen.has(s.id) && !!seen.add(s.id))
+  if (sessions.length === 0) return null
+  const ws: Workspace = {
+    id: workspaceId,
+    name: 'Workspace 1',
+    emoji: EMOJI_PALETTE[0],
+    sessions: sessions.map(clean),
+    activeSessionId: sessions[0].id
+  }
+  return { workspaces: [ws], activeWorkspaceId: ws.id }
+}
+
+// ---------- queries ----------
+
+export function activeWorkspace(state: WorkspaceState): Workspace {
+  return state.workspaces.find((w) => w.id === state.activeWorkspaceId) ?? state.workspaces[0]
+}
+
+export function findSession(
+  state: WorkspaceState,
+  sessionId: string
+): { workspace: Workspace; session: SavedSession } | null {
+  for (const workspace of state.workspaces) {
+    const session = workspace.sessions.find((s) => s.id === sessionId)
+    if (session) return { workspace, session }
+  }
+  return null
+}
+
+/** Busiest status wins: needs-you beats working beats done beats idle. */
+export function aggregateStatus(statuses: readonly SessionStatus[]): SessionStatus {
+  for (const s of ['waiting', 'working', 'done'] as const) if (statuses.includes(s)) return s
+  return 'idle'
+}
+
+// ---------- updates (all pure) ----------
+
+const mapWorkspace = (
+  state: WorkspaceState,
+  id: string,
+  fn: (w: Workspace) => Workspace
+): WorkspaceState => ({
+  ...state,
+  workspaces: state.workspaces.map((w) => (w.id === id ? fn(w) : w))
+})
+
+export function addWorkspace(state: WorkspaceState, workspace: Workspace): WorkspaceState {
+  return { workspaces: [...state.workspaces, workspace], activeWorkspaceId: workspace.id }
+}
+
+/** Remove a workspace. If it was the last one, `replacement` takes its place so the app is never empty. */
+export function removeWorkspace(
+  state: WorkspaceState,
+  id: string,
+  replacement: Workspace
+): WorkspaceState {
+  const i = state.workspaces.findIndex((w) => w.id === id)
+  if (i === -1) return state
+  if (state.workspaces.length === 1)
+    return { workspaces: [replacement], activeWorkspaceId: replacement.id }
+  const workspaces = state.workspaces.filter((w) => w.id !== id)
+  const active =
+    state.activeWorkspaceId === id ? workspaces[Math.max(0, i - 1)].id : state.activeWorkspaceId
+  return { workspaces, activeWorkspaceId: active }
+}
+
+export function updateWorkspace(
+  state: WorkspaceState,
+  id: string,
+  patch: { name?: string; emoji?: string }
+): WorkspaceState {
+  const name = patch.name?.trim().slice(0, MAX_NAME)
+  const emoji = patch.emoji === undefined ? '' : firstGrapheme(patch.emoji)
+  return mapWorkspace(state, id, (w) => ({ ...w, name: name || w.name, emoji: emoji || w.emoji }))
+}
+
+export function setActiveWorkspace(state: WorkspaceState, id: string): WorkspaceState {
+  return state.workspaces.some((w) => w.id === id) ? { ...state, activeWorkspaceId: id } : state
+}
+
+/** Add a terminal to a workspace and switch to it. */
+export function addSession(
+  state: WorkspaceState,
+  workspaceId: string,
+  session: SavedSession
+): WorkspaceState {
+  if (!state.workspaces.some((w) => w.id === workspaceId)) return state
+  const next = mapWorkspace(state, workspaceId, (w) => ({
+    ...w,
+    sessions: [...w.sessions, session],
+    activeSessionId: session.id
+  }))
+  return { ...next, activeWorkspaceId: workspaceId }
+}
+
+/** Remove a terminal. A workspace's last terminal is replaced by `freshShell` so it is never empty. */
+export function removeSession(
+  state: WorkspaceState,
+  workspaceId: string,
+  sessionId: string,
+  freshShell: SavedSession
+): WorkspaceState {
+  return mapWorkspace(state, workspaceId, (w) => {
+    const i = w.sessions.findIndex((s) => s.id === sessionId)
+    if (i === -1) return w
+    if (w.sessions.length === 1)
+      return { ...w, sessions: [freshShell], activeSessionId: freshShell.id }
+    const sessions = w.sessions.filter((s) => s.id !== sessionId)
+    const activeSessionId =
+      w.activeSessionId === sessionId ? sessions[Math.max(0, i - 1)].id : w.activeSessionId
+    return { ...w, sessions, activeSessionId }
+  })
+}
+
+export function renameSession(
+  state: WorkspaceState,
+  sessionId: string,
+  name: string
+): WorkspaceState {
+  const trimmed = name.trim().slice(0, MAX_NAME)
+  if (!trimmed) return state
+  return {
+    ...state,
+    workspaces: state.workspaces.map((w) => ({
+      ...w,
+      sessions: w.sessions.map((s) => (s.id === sessionId ? { ...s, name: trimmed } : s))
+    }))
+  }
+}
+
+/** Show a terminal: makes its workspace active too. */
+export function setActiveSession(state: WorkspaceState, sessionId: string): WorkspaceState {
+  const found = findSession(state, sessionId)
+  if (!found) return state
+  const next = mapWorkspace(state, found.workspace.id, (w) => ({
+    ...w,
+    activeSessionId: sessionId
+  }))
+  return { ...next, activeWorkspaceId: found.workspace.id }
+}

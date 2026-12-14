@@ -9,11 +9,13 @@ A terminal built for working with AI coding agents. Run several [Claude Code](ht
 ## Planned features
 
 - [x] Named sessions: start with `claude --session-id <uuid> --name <name>`, restore with `claude --resume`
-- [x] Rename tabs (double-click) and restore your open tabs on launch
+- [x] **Workspaces**: one tab per workspace, each with its own emoji, holding as many terminals as you like (like Chrome tab groups, to cut clutter)
+- [x] **Floating switcher**: a draggable chip on the right edge expands on hover into small squares, one per terminal; click to switch, double-click to rename
+- [x] Rename workspaces and terminals in place; everything is restored on launch (older flat tab lists are migrated automatically)
 - [ ] Dropdown of past and running sessions (name, directory, last activity)
 - [x] Live status dot per session: working, waiting for input, done (via Claude Code hooks)
 - [x] Notification sound + OS notification + tab highlight when a background session needs you
-- [x] Floating emote overlay (and a softer chime) when the session you're watching needs you
+- [x] Floating emote burst (and a softer chime) when a session needs you, **from any workspace**: the burst uses the source workspace's emoji so you can see where it came from, and the bubble follows to that terminal's square and workspace tab
 - [ ] Split panes and saved workspaces
 
 ## How status detection will work
@@ -37,8 +39,8 @@ Electron, React, TypeScript, Vite (electron-vite), xterm.js, node-pty.
 src/
   main/      Electron main process: windows, PTYs, (soon) hook server
   preload/   Narrow, context-isolated IPC bridge
-  renderer/  React UI: tabs, terminals
-  shared/    Types shared across processes
+  renderer/  React UI: workspace tabs, floating switcher, terminals, alerts
+  shared/    Pure, unit-tested logic shared by both sides: workspace model, alert rules, layout math
 ```
 
 ## Getting started

@@ -1,49 +1,45 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { SavedSession } from '../../shared/types'
+import type { WorkspaceState } from '../../shared/types'
+import { initialState, migrateLegacy, parseState } from '../../shared/workspaces'
 
-function isSavedSession(value: unknown): value is SavedSession {
-  if (typeof value !== 'object' || value === null) return false
-  const v = value as Record<string, unknown>
-  return (
-    typeof v.id === 'string' &&
-    typeof v.name === 'string' &&
-    typeof v.cwd === 'string' &&
-    (v.kind === 'shell' || v.kind === 'claude') &&
-    (v.claudeSessionId === undefined || typeof v.claudeSessionId === 'string')
-  )
+const readJson = (file: string): unknown => {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    return undefined
+  }
 }
 
-/** Persists open sessions as JSON. Tolerates a missing or corrupt file. */
-export class SessionStore {
-  constructor(private readonly file: string) {}
+/**
+ * Persists workspaces as JSON. Tolerates a missing or corrupt file, and on first run adopts the
+ * flat tab list written by earlier versions (`legacyFile`), leaving that file untouched.
+ */
+export class WorkspaceStore {
+  constructor(
+    private readonly file: string,
+    private readonly legacyFile: string | null,
+    private readonly makeId: () => string
+  ) {}
 
-  list(): SavedSession[] {
-    try {
-      const data: unknown = JSON.parse(readFileSync(this.file, 'utf8'))
-      return Array.isArray(data) ? data.filter(isSavedSession) : []
-    } catch {
-      return []
+  load(): WorkspaceState {
+    const current = parseState(readJson(this.file))
+    if (current) return current
+    if (this.legacyFile) {
+      const migrated = migrateLegacy(readJson(this.legacyFile), this.makeId())
+      if (migrated) return migrated
     }
+    return initialState({ workspaceId: this.makeId(), sessionId: this.makeId() })
   }
 
-  /** Insert, or replace the session with the same id (keeps its position). */
-  save(session: SavedSession): void {
-    const all = this.list()
-    const i = all.findIndex((s) => s.id === session.id)
-    if (i === -1) all.push(session)
-    else all[i] = session
-    this.write(all)
-  }
-
-  remove(id: string): void {
-    this.write(this.list().filter((s) => s.id !== id))
-  }
-
-  private write(sessions: SavedSession[]): void {
+  /** Validates before writing, so a buggy caller can't persist garbage. Returns what was stored. */
+  save(state: unknown): WorkspaceState | null {
+    const valid = parseState(state)
+    if (!valid) return null
     mkdirSync(dirname(this.file), { recursive: true })
     const tmp = `${this.file}.tmp`
-    writeFileSync(tmp, JSON.stringify(sessions, null, 2))
+    writeFileSync(tmp, JSON.stringify(valid, null, 2))
     renameSync(tmp, this.file) // atomic: a crash never leaves a half-written file
+    return valid
   }
 }

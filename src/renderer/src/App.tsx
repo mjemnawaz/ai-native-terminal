@@ -1,67 +1,69 @@
 import { useEffect, useRef, useState } from 'react'
-import type { SavedSession, SessionStatus } from '@shared/types'
-import { nextName } from '@shared/names'
+import type { AlertPrefs } from '@shared/alerts'
+import type { SavedSession, WorkspaceState } from '@shared/types'
+import {
+  activeWorkspace,
+  addSession,
+  addWorkspace,
+  createShell,
+  createWorkspace,
+  removeSession,
+  removeWorkspace,
+  renameSession,
+  setActiveSession,
+  setActiveWorkspace,
+  updateWorkspace
+} from '@shared/workspaces'
 import EmoteLayer from './EmoteLayer'
 import NewSessionDialog from './NewSessionDialog'
+import SessionSwitcher from './SessionSwitcher'
 import Terminal from './Terminal'
 import { useAlerts } from './useAlerts'
-import type { AlertPrefs } from '@shared/alerts'
+import WorkspaceTabs from './WorkspaceTabs'
 
 const HOME = '~'
 
-/** A new shell tab, named after the tabs that already exist (so names survive relaunches). */
-const newShell = (existing: SavedSession[]): SavedSession => ({
-  id: crypto.randomUUID(),
-  name: nextName(existing.map((t) => t.name)),
-  kind: 'shell',
-  cwd: HOME
-})
-
 export default function App() {
-  const [tabs, setTabs] = useState<SavedSession[] | null>(null) // null until restored
-  const [activeId, setActiveId] = useState('')
+  const [ws, setWs] = useState<WorkspaceState | null>(null) // null until loaded
   const [dialog, setDialog] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [focusSignal, setFocusSignal] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [focusSignal, setFocusSignal] = useState(0)
   const refocus = () => setFocusSignal((n) => n + 1)
+  const update = (fn: (s: WorkspaceState) => WorkspaceState) => setWs((s) => (s ? fn(s) : s))
 
-  const activate = (id: string) => {
-    setActiveId(id)
+  const activateSession = (id: string) => {
+    update((s) => setActiveSession(s, id))
     refocus()
   }
   const { statuses, emotes, removeEmote, attention, prefs, setPrefs, testAlert } = useAlerts(
-    activeId,
-    tabs,
-    activate
+    ws,
+    activateSession
   )
 
-  // Restore the saved workspace once on startup. The ref stops React StrictMode's dev-only
-  // double effect from creating and saving two initial shells.
-  const restoreStarted = useRef(false)
+  // Load the saved workspaces once. The ref stops React StrictMode's dev-only double effect.
+  const loadStarted = useRef(false)
   useEffect(() => {
-    if (restoreStarted.current) return
-    restoreStarted.current = true
-    window.api.listSessions().then((saved) => {
-      const initial = saved.length ? saved : [newShell([])]
-      if (!saved.length) window.api.saveSession(initial[0])
-      setTabs(initial)
-      setActiveId(initial[0].id)
-    })
+    if (loadStarted.current) return
+    loadStarted.current = true
+    window.api.loadWorkspaces().then(setWs)
   }, [])
 
-  if (!tabs) return <div className="app" />
+  // Persist every change (the main process validates before writing).
+  useEffect(() => {
+    if (ws) window.api.saveWorkspaces(ws)
+  }, [ws])
 
-  const add = (s: SavedSession) => {
-    window.api.saveSession(s)
-    setTabs((prev) => [...(prev ?? []), s])
-    setActiveId(s.id)
+  if (!ws) return <div className="app" />
+  const current = activeWorkspace(ws)
+
+  const addToCurrent = (session: SavedSession) => {
+    update((s) => addSession(s, activeWorkspace(s).id, session))
     refocus()
   }
-
+  const addShell = () => addToCurrent(createShell(crypto.randomUUID(), current.sessions))
   const createClaude = (name: string, cwd: string) => {
     setDialog(false)
-    add({
+    addToCurrent({
       id: crypto.randomUUID(),
       name,
       kind: 'claude',
@@ -70,71 +72,81 @@ export default function App() {
     })
   }
 
-  const rename = (id: string, name: string) => {
-    setEditingId(null)
+  const newWorkspace = () => {
+    update((s) =>
+      addWorkspace(
+        s,
+        createWorkspace(s.workspaces, {
+          workspaceId: crypto.randomUUID(),
+          sessionId: crypto.randomUUID()
+        })
+      )
+    )
     refocus()
-    const trimmed = name.trim()
-    const tab = tabs.find((t) => t.id === id)
-    if (!tab || !trimmed || trimmed === tab.name) return
-    const updated = { ...tab, name: trimmed }
-    window.api.saveSession(updated)
-    setTabs(tabs.map((t) => (t.id === id ? updated : t)))
   }
 
-  const close = (id: string) => {
-    window.api.removeSession(id)
-    const next = tabs.filter((t) => t.id !== id)
-    if (next.length === 0) {
-      const t = newShell([])
-      window.api.saveSession(t)
-      setTabs([t])
-      setActiveId(t.id)
+  const closeWorkspace = (id: string) => {
+    const target = ws.workspaces.find((w) => w.id === id)
+    if (!target) return
+    const claude = target.sessions.filter((s) => s.kind === 'claude').length
+    if (
+      claude > 0 &&
+      !window.confirm(
+        `Close "${target.name}" and end its ${claude} Claude session(s)? Their transcripts stay on disk.`
+      )
+    ) {
       return
     }
-    setTabs(next)
-    if (id === activeId) setActiveId(next[next.length - 1].id)
+    update((s) =>
+      removeWorkspace(
+        s,
+        id,
+        createWorkspace([], { workspaceId: crypto.randomUUID(), sessionId: crypto.randomUUID() })
+      )
+    )
+    refocus()
+  }
+
+  const closeSession = (workspaceId: string, sessionId: string) => {
+    update((s) => removeSession(s, workspaceId, sessionId, createShell(crypto.randomUUID(), [])))
     refocus()
   }
 
   return (
     <div className="app">
       <div className="tabbar">
-        {tabs.map((t) => (
-          <div
-            key={t.id}
-            className={`tab ${t.id === activeId ? 'active' : ''} ${attention[t.id] ? 'attn' : ''}`}
-            onClick={() => activate(t.id)}
-            onDoubleClick={() => setEditingId(t.id)}
-            title="Double-click to rename"
-          >
-            <span className="kind">{t.kind === 'claude' ? '✦' : '$'}</span>
-            {t.kind === 'claude' && <StatusDot status={statuses[t.id] ?? 'idle'} />}
-            {editingId === t.id ? (
-              <RenameInput initial={t.name} onDone={(v) => rename(t.id, v)} />
-            ) : (
-              <span>{t.name}</span>
-            )}
-            <button
-              className="close"
-              onClick={(e) => {
-                e.stopPropagation()
-                close(t.id)
-              }}
-              aria-label={`Close ${t.name}`}
-            >
-              ×
-            </button>
-          </div>
-        ))}
+        <WorkspaceTabs
+          workspaces={ws.workspaces}
+          activeId={ws.activeWorkspaceId}
+          statuses={statuses}
+          attention={attention}
+          onSelect={(id) => {
+            update((s) => setActiveWorkspace(s, id))
+            refocus()
+          }}
+          onRename={(id, name) => {
+            update((s) => updateWorkspace(s, id, { name }))
+            refocus()
+          }}
+          onEmoji={(id, emoji) => {
+            update((s) => updateWorkspace(s, id, { emoji }))
+            refocus()
+          }}
+          onClose={closeWorkspace}
+        />
         <button
           className="add"
-          onClick={() => add(newShell(tabs))}
-          aria-label="New shell tab"
-          title="New shell"
+          onClick={newWorkspace}
+          title="New workspace"
+          aria-label="New workspace"
         >
           +
         </button>
-        <button className="add claude" onClick={() => setDialog(true)} title="New Claude session">
+        <button
+          className="add claude"
+          onClick={() => setDialog(true)}
+          title="New Claude session in this workspace"
+        >
           ✦ New Claude session
         </button>
         <button
@@ -147,6 +159,7 @@ export default function App() {
           {prefs.sound || prefs.notifications || prefs.emotes ? '🔔' : '🔕'}
         </button>
       </div>
+
       {menuOpen && (
         <AlertMenu
           prefs={prefs}
@@ -162,18 +175,36 @@ export default function App() {
           }}
         />
       )}
+
       <div className="panes">
-        {tabs.map((t) => (
-          <Terminal
-            key={t.id}
-            session={t}
-            active={t.id === activeId}
-            focusSignal={focusSignal}
-            onExit={() => close(t.id)}
-          />
-        ))}
-        <EmoteLayer emotes={emotes.filter((e) => e.tabId === activeId)} onDone={removeEmote} />
+        {/* Every terminal stays mounted so its shell keeps running; only one is visible. */}
+        {ws.workspaces.flatMap((w) =>
+          w.sessions.map((s) => (
+            <Terminal
+              key={s.id}
+              session={s}
+              active={w.id === ws.activeWorkspaceId && s.id === w.activeSessionId}
+              focusSignal={focusSignal}
+              onExit={() => closeSession(w.id, s.id)}
+            />
+          ))
+        )}
+        <SessionSwitcher
+          workspace={current}
+          statuses={statuses}
+          attention={attention}
+          onSelect={activateSession}
+          onRename={(id, name) => {
+            update((s) => renameSession(s, id, name))
+            refocus()
+          }}
+          onClose={(id) => closeSession(current.id, id)}
+          onAddShell={addShell}
+          onAddClaude={() => setDialog(true)}
+        />
+        <EmoteLayer emotes={emotes} onDone={removeEmote} />
       </div>
+
       {dialog && (
         <NewSessionDialog
           defaultCwd={HOME}
@@ -185,49 +216,6 @@ export default function App() {
         />
       )}
     </div>
-  )
-}
-
-function RenameInput({ initial, onDone }: { initial: string; onDone: (value: string) => void }) {
-  const [value, setValue] = useState(initial)
-  const done = useRef(false)
-  const finish = (v: string) => {
-    if (done.current) return
-    done.current = true
-    onDone(v)
-  }
-  return (
-    <input
-      className="rename"
-      autoFocus
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
-      onClick={(e) => e.stopPropagation()}
-      onFocus={(e) => e.currentTarget.select()}
-      onBlur={() => finish(value)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') finish(value)
-        if (e.key === 'Escape') finish(initial)
-      }}
-    />
-  )
-}
-
-const STATUS_LABEL: Record<SessionStatus, string> = {
-  idle: 'Idle',
-  working: 'Working…',
-  waiting: 'Needs your input',
-  done: 'Done: your turn'
-}
-
-function StatusDot({ status }: { status: SessionStatus }) {
-  return (
-    <span
-      className={`dot ${status}`}
-      role="img"
-      aria-label={STATUS_LABEL[status]}
-      title={STATUS_LABEL[status]}
-    />
   )
 }
 
@@ -268,11 +256,11 @@ function AlertMenu({
       >
         <div className="menu-title">Alerts</div>
         {row('sound', 'Sound')}
-        {row('notifications', 'Notifications (when away)')}
-        {row('emotes', 'Floating emotes (when watching)')}
+        {row('notifications', 'Notifications (when not watching that terminal)')}
+        {row('emotes', 'Floating emotes')}
         <div className="menu-actions">
           <button onClick={() => onTest(0)}>Test now</button>
-          <button onClick={() => onTest(4000)} title="Switch tabs or apps within 4 seconds">
+          <button onClick={() => onTest(4000)} title="Switch workspaces or apps within 4 seconds">
             Test in 4s
           </button>
         </div>

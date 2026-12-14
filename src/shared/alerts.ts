@@ -6,11 +6,11 @@ export interface AlertDecision {
   kind: AlertKind
   /** 'soft' when you're already looking at the session, 'normal' when you're elsewhere. */
   volume: 'soft' | 'normal'
-  /** Floating emote over the terminal (only when you're looking at it). */
+  /** Floating emote burst, tagged with the source workspace's emoji. Shown wherever you are. */
   emote: boolean
-  /** OS notification bubble (only when you're not looking at it). */
+  /** OS notification bubble (only when you're not looking at that exact terminal). */
   notification: boolean
-  /** Highlight the tab until you visit it. */
+  /** Bubble on the terminal's square and workspace tab until you visit it. */
   badge: boolean
 }
 
@@ -24,7 +24,8 @@ export const DEFAULT_PREFS: AlertPrefs = { sound: true, notifications: true, emo
 
 /**
  * Decide whether a status change deserves the user's attention, and how to deliver it.
- * `focused` means the session's tab is the active one AND the app window has focus.
+ * `focused` means that exact terminal is on screen (its workspace and square are active) AND the
+ * app window has focus. Alerts fire for every workspace; only their loudness and channels differ.
  */
 export function decideAlert(
   prev: SessionStatus,
@@ -39,7 +40,7 @@ export function decideAlert(
 
   return ctx.focused
     ? { kind, volume: 'soft', emote: true, notification: false, badge: false }
-    : { kind, volume: 'normal', emote: false, notification: true, badge: true }
+    : { kind, volume: 'normal', emote: true, notification: true, badge: true }
 }
 
 /** Turn off the parts of a decision the user has disabled. Returns null if nothing is left. */
@@ -67,11 +68,16 @@ export function isDuplicate(
   return lastFiredAt !== undefined && now - lastFiredAt < windowMs
 }
 
-export function alertText(kind: AlertKind, tabName: string): { title: string; body: string } {
-  const name = tabName.trim() || 'Claude'
+export function alertText(
+  kind: AlertKind,
+  terminalName: string,
+  workspace?: { name: string; emoji: string }
+): { title: string; body: string } {
+  const name = terminalName.trim() || 'Claude'
+  const where = workspace ? `${workspace.emoji} ${workspace.name} · ${name}` : name
   return kind === 'waiting'
-    ? { title: `${name} needs your input`, body: 'Claude is waiting for you.' }
-    : { title: `${name} finished`, body: 'Your turn.' }
+    ? { title: `${where} needs your input`, body: 'Claude is waiting for you.' }
+    : { title: `${where} finished`, body: 'Your turn.' }
 }
 
 /** Parse stored preferences, falling back to defaults for anything missing or malformed. */

@@ -19,11 +19,11 @@ describe('decideAlert', () => {
     })
   })
 
-  it('alerts loudly with a notification and badge when you are elsewhere', () => {
+  it('alerts loudly with notification, emote and badge when you are elsewhere (any workspace)', () => {
     expect(decideAlert('working', 'done', { focused: false })).toEqual({
       kind: 'done',
       volume: 'normal',
-      emote: false,
+      emote: true,
       notification: true,
       badge: true
     })
@@ -87,9 +87,16 @@ describe('isDuplicate', () => {
 })
 
 describe('alertText', () => {
-  it('names the tab', () => {
+  it('names the terminal', () => {
     expect(alertText('waiting', 'API work').title).toBe('API work needs your input')
     expect(alertText('done', 'API work').title).toBe('API work finished')
+  })
+  it('names the source workspace with its emoji', () => {
+    const ws = { name: 'Backend', emoji: '🚀' }
+    expect(alertText('waiting', 'Claude 1', ws).title).toBe(
+      '🚀 Backend · Claude 1 needs your input'
+    )
+    expect(alertText('done', 'Claude 1', ws).title).toBe('🚀 Backend · Claude 1 finished')
   })
   it('falls back to Claude for blank names', () =>
     expect(alertText('done', '  ').title).toBe('Claude finished'))

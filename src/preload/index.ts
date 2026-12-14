@@ -1,11 +1,11 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { SavedSession, SessionStatus, TerminalSpawnOptions } from '../shared/types'
+import type { SessionStatus, TerminalSpawnOptions, WorkspaceState } from '../shared/types'
 
 const api = {
   spawn: (opts: TerminalSpawnOptions): Promise<void> => ipcRenderer.invoke('terminal:spawn', opts),
-  listSessions: (): Promise<SavedSession[]> => ipcRenderer.invoke('sessions:list'),
-  saveSession: (s: SavedSession): Promise<void> => ipcRenderer.invoke('sessions:save', s),
-  removeSession: (id: string): Promise<void> => ipcRenderer.invoke('sessions:remove', id),
+  loadWorkspaces: (): Promise<WorkspaceState> => ipcRenderer.invoke('workspaces:load'),
+  saveWorkspaces: (state: WorkspaceState): Promise<void> =>
+    ipcRenderer.invoke('workspaces:save', state),
   pickDirectory: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickDirectory'),
   write: (id: string, data: string): void => ipcRenderer.send('terminal:write', id, data),
   resize: (id: string, cols: number, rows: number): void =>
