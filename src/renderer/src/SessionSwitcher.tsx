@@ -165,16 +165,28 @@ export default function SessionSwitcher(p: Props) {
   useLayoutEffect(() => {
     const col = columnRef.current
     if (!col) return
+    // A closed column is display:none, so every row would read offsetTop 0. Forget positions
+    // then, so opening it never animates from a bogus start.
+    if (col.offsetParent === null) {
+      rowTops.current = new Map()
+      return
+    }
     const reduce = prefersReducedMotion()
     const next = new Map<string, number>()
     col.querySelectorAll<HTMLElement>('.sq-row[data-sid]').forEach((el) => {
       const id = el.dataset.sid as string
       const now = el.offsetTop
       next.set(id, now)
-      const before = rowTops.current.get(id)
-      if (before !== undefined && before !== now && !reduce) {
+      const settled = rowTops.current.get(id)
+      // Start from where the row is currently DRAWN (layout top plus any in-flight slide), so an
+      // interrupted animation continues instead of jumping.
+      const drawn =
+        settled === undefined
+          ? undefined
+          : settled + new DOMMatrix(getComputedStyle(el).transform).m42
+      if (drawn !== undefined && settled !== now && !reduce) {
         el.style.transition = 'none'
-        el.style.transform = `translateY(${before - now}px)`
+        el.style.transform = `translateY(${drawn - now}px)`
         void el.offsetHeight // commit the starting position before animating
         el.style.transition = `transform ${SLIDE_MS}ms ease`
         el.style.transform = ''

@@ -318,6 +318,7 @@ export function moveSessionToWorkspace(
   const sourceId = found.workspace.id
 
   return {
+    ...state,
     activeWorkspaceId: targetWorkspaceId,
     workspaces: state.workspaces.map((w) => {
       if (w.id === sourceId) {

@@ -162,11 +162,12 @@ Needs two workspaces, each with a Claude terminal (or use hooks via `curl` as in
 | D5 | Click a square far down the list | It becomes active; reopening later shows it in view |
 | D6 | Press and hold a square, move 5+ px | The square lifts out of the list: a floating icon (initials only, no text overlay) is centred on the pointer and never leaves the window, even at the corners; its old spot becomes a dashed slot; labels stop sliding out |
 | D7 | Drag within the column | The other squares slide smoothly aside to open the dashed slot where it will land, like moving an app icon on a phone |
-| D8 | Hover over its own slot | No line (dropping there is a no-op) |
+| D8 | Hover over its own slot | The dashed slot stays at its original place and nothing shifts (dropping there is a no-op) |
 | D9 | Drop a square above the first row | It becomes first; all others keep their relative order |
-| D10 | Drop between two rows, moving down and moving up | Lands exactly where the line was shown |
+| D10 | Drop between two rows, moving down and moving up | Lands exactly in the dashed slot shown before release |
 | D11 | Drop below the last row | It moves to the end |
 | D12 | Hold a square within ~36 px of the top or bottom of the column | The column auto-scrolls (faster the closer to the edge); stops when you move away |
+| D13d | Close and reopen the column (hover away and back) while a Claude status changes | Rows appear in place; they do not sweep down from the top |
 | D13b | Drag a square within the column and release (also try a quick double-click right after) | The rename input does **not** open and titles stay collapsed until you move the pointer ~8px; a deliberate double-click later still renames |
 | D13c | With 20+ terminals scrolled to the top, drag a square away and back over the column | The column does not jump to the open terminal; the drop lands where you release |
 | D13 | Press Esc mid-drag, then release | Cancelled: order unchanged, ghost gone |
