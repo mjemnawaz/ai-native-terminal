@@ -47,3 +47,21 @@ export function abbreviate(name: string): string {
       : chars(words[0]).slice(0, 2).join('')
   return letters.toUpperCase()
 }
+
+/**
+ * Which gap a dragged square would drop into, given the vertical midpoints of the rows.
+ * 0 = before the first row, rows.length = after the last.
+ */
+export function insertionIndex(midpoints: readonly number[], y: number): number {
+  const i = midpoints.findIndex((mid) => y < mid)
+  return i === -1 ? midpoints.length : i
+}
+
+/**
+ * Tallest the column may be so it never leaves the window: the room on the side it opens toward
+ * (minus its margins), never smaller than ~2 rows so it stays usable in tiny windows.
+ */
+export function columnMaxHeight(top: number, containerHeight: number, up: boolean): number {
+  const space = up ? top - EDGE_MARGIN : containerHeight - (top + CHIP_SIZE) - EDGE_MARGIN
+  return Math.max(2 * ROW_SIZE + ROW_GAP, space - 2 * PANEL_GAP)
+}

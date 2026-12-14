@@ -551,3 +551,106 @@ body,
     transition: none;
   }
 }
+
+/* ---------- Scrolling column + drag and drop ---------- */
+.column {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px 8px 6px 4px;
+  margin: 4px 0;
+  scrollbar-width: thin;
+  scrollbar-color: #3a3c48 transparent;
+  overscroll-behavior: contain;
+  background: rgba(20, 21, 26, 0.72);
+  backdrop-filter: blur(6px);
+  border-radius: 10px;
+}
+.column::-webkit-scrollbar {
+  width: 5px;
+}
+.column::-webkit-scrollbar-thumb {
+  background: #3a3c48;
+  border-radius: 3px;
+}
+.sq {
+  touch-action: none;
+}
+.sq-row {
+  position: relative;
+}
+.sq-row.source {
+  opacity: 0.35;
+}
+.sq-row.drop-before::before,
+.sq-row.drop-after::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent);
+  z-index: 2;
+}
+.sq-row.drop-before::before {
+  top: -4px;
+}
+.sq-row.drop-after::after {
+  bottom: -4px;
+}
+.switcher.sorting .column {
+  display: flex;
+}
+.switcher.sorting .chip {
+  opacity: 1;
+}
+.switcher.sorting .sq-label {
+  max-width: 0 !important;
+  opacity: 0 !important;
+  padding: 0 !important;
+  border-width: 0;
+  transition: none;
+}
+body.dnd-active,
+body.dnd-active * {
+  user-select: none;
+  cursor: grabbing !important;
+}
+.drag-ghost {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bar);
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  padding: 4px 10px 4px 4px;
+  font-size: 12px;
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+}
+.sq-ghost {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 600;
+}
+.ghost-hint {
+  color: var(--accent);
+  font-weight: 600;
+}
+.wtab.drop-target {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: rgba(217, 140, 95, 0.14);
+  border-radius: 8px;
+}

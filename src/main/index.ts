@@ -1,4 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Notification,
+  shell,
+  type WebContents
+} from 'electron'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,6 +22,8 @@ import { resolveCwd } from './sessions/cwd'
 import { hasTranscript } from './sessions/transcript'
 
 const terminals = new Map<string, pty.IPty>()
+/** The shells each window owns, so one `destroyed` listener per window can clean them all up. */
+const ownedByWindow = new WeakMap<WebContents, Map<string, pty.IPty>>()
 /** PTYs the app killed on purpose (tab closed, re-mounted, window gone): their exit isn't news to the UI. */
 const killedByApp = new WeakSet<pty.IPty>()
 
@@ -124,13 +134,27 @@ function registerIpc(): void {
       if (isCurrent && !killedByApp.has(term)) send('terminal:exit', opts.id, exitCode)
     })
 
-    // Kill the shell when its window goes away so it doesn't outlive the UI.
-    sender.once('destroyed', () => {
-      if (terminals.get(opts.id) === term) {
-        terminals.delete(opts.id)
-        releaseHooks(opts.id)
-      }
-      killTerminal(term)
+    // Kill the window's shells when it goes away so they don't outlive the UI. One listener per
+    // window (not per shell), or 11+ terminals trip Node's MaxListeners leak warning.
+    let owned = ownedByWindow.get(sender)
+    if (!owned) {
+      const mine = new Map<string, pty.IPty>()
+      owned = mine
+      ownedByWindow.set(sender, mine)
+      sender.once('destroyed', () => {
+        for (const [id, t] of mine) {
+          if (terminals.get(id) === t) {
+            terminals.delete(id)
+            releaseHooks(id)
+          }
+          killTerminal(t)
+        }
+        mine.clear()
+      })
+    }
+    owned.set(opts.id, term)
+    term.onExit(() => {
+      if (owned.get(opts.id) === term) owned.delete(opts.id)
     })
 
     // Launch (or resume) Claude inside the shell, so exiting Claude leaves a usable shell.

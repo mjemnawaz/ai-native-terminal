@@ -278,3 +278,62 @@ export function setActiveSession(state: WorkspaceState, sessionId: string): Work
   }))
   return { ...next, activeWorkspaceId: found.workspace.id }
 }
+
+/**
+ * Reorder a terminal within its workspace. `insertBefore` is a gap index in the *current* list
+ * (0 = before the first, n = after the last). Dropping into its own place is a no-op.
+ */
+export function reorderSession(
+  state: WorkspaceState,
+  workspaceId: string,
+  sessionId: string,
+  insertBefore: number
+): WorkspaceState {
+  return mapWorkspace(state, workspaceId, (w) => {
+    const from = w.sessions.findIndex((s) => s.id === sessionId)
+    if (from === -1 || !Number.isFinite(insertBefore)) return w
+    const gap = Math.min(Math.max(Math.trunc(insertBefore), 0), w.sessions.length)
+    if (gap === from || gap === from + 1) return w
+    const sessions = [...w.sessions]
+    const [moved] = sessions.splice(from, 1)
+    sessions.splice(gap > from ? gap - 1 : gap, 0, moved)
+    return { ...w, sessions }
+  })
+}
+
+/**
+ * Move a terminal to another workspace: it is appended to the end of that workspace's list and
+ * becomes its open terminal. The view does not jump; the current workspace stays current. If it
+ * was the source's last terminal, the source gets `freshShell` so it is never empty.
+ */
+export function moveSessionToWorkspace(
+  state: WorkspaceState,
+  sessionId: string,
+  targetWorkspaceId: string,
+  freshShell: SavedSession
+): WorkspaceState {
+  const found = findSession(state, sessionId)
+  const target = state.workspaces.find((w) => w.id === targetWorkspaceId)
+  if (!found || !target || found.workspace.id === targetWorkspaceId) return state
+  const sourceId = found.workspace.id
+
+  return {
+    ...state,
+    workspaces: state.workspaces.map((w) => {
+      if (w.id === sourceId) {
+        if (w.sessions.length === 1) {
+          return { ...w, sessions: [freshShell], activeSessionId: freshShell.id }
+        }
+        const i = w.sessions.findIndex((s) => s.id === sessionId)
+        const sessions = w.sessions.filter((s) => s.id !== sessionId)
+        const activeSessionId =
+          w.activeSessionId === sessionId ? sessions[Math.max(0, i - 1)].id : w.activeSessionId
+        return { ...w, sessions, activeSessionId }
+      }
+      if (w.id === targetWorkspaceId) {
+        return { ...w, sessions: [...w.sessions, found.session], activeSessionId: sessionId }
+      }
+      return w
+    })
+  }
+}

@@ -5,8 +5,10 @@ import {
   abbreviate,
   chipTop,
   clamp01,
+  columnMaxHeight,
   dragRange,
   dragToFraction,
+  insertionIndex,
   panelHeight,
   shouldAnchorUp
 } from './layout'
@@ -73,4 +75,36 @@ describe('abbreviate', () => {
     ['my-cool_app', 'MC'],
     ['🚀 launch', '🚀L']
   ])('%s -> %s', (input, expected) => expect(abbreviate(input)).toBe(expected))
+})
+
+describe('insertionIndex', () => {
+  const mids = [20, 50, 80]
+  it('finds the gap by comparing with row midpoints', () => {
+    expect(insertionIndex(mids, 5)).toBe(0)
+    expect(insertionIndex(mids, 20)).toBe(1) // on a midpoint -> after that row
+    expect(insertionIndex(mids, 35)).toBe(1)
+    expect(insertionIndex(mids, 79)).toBe(2)
+    expect(insertionIndex(mids, 500)).toBe(3)
+  })
+  it('handles an empty list', () => expect(insertionIndex([], 10)).toBe(0))
+})
+
+describe('columnMaxHeight', () => {
+  it('never lets the column leave the window, opening down', () => {
+    const top = 200,
+      h = 700
+    const max = columnMaxHeight(top, h, false)
+    expect(top + CHIP_SIZE + max).toBeLessThanOrEqual(h - EDGE_MARGIN)
+  })
+  it('never lets the column leave the window, opening up', () => {
+    const top = 500
+    const max = columnMaxHeight(top, 700, true)
+    expect(top - max).toBeGreaterThanOrEqual(EDGE_MARGIN)
+  })
+  it('keeps a usable minimum in a tiny window', () => {
+    expect(columnMaxHeight(50, 120, false)).toBeGreaterThanOrEqual(2 * 28)
+  })
+  it('gives more room when there is more space', () => {
+    expect(columnMaxHeight(20, 900, false)).toBeGreaterThan(columnMaxHeight(600, 900, false))
+  })
 })

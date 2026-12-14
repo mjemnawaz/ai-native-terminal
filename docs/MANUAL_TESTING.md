@@ -129,7 +129,7 @@ If S1–S5 fail, stop and fix before continuing.
 | F20 | Tab to the chip with the keyboard | Column opens on focus; squares are reachable and activate with Enter/Space |
 | F21 | Switch workspaces | The chip's emoji and the squares change to that workspace's terminals |
 | F22 | Switcher over busy terminal output at the far right | Chip doesn't make text unreadable; you can drag it out of the way |
-| F23 | Workspace with 15+ terminals | Column still fits (scrolls/overflows gracefully; note behaviour) |
+| F23 | Workspace with 30+ terminals | The column stops at the window edge (never taller than the room available), scrolls with the mouse wheel or trackpad, shows a thin scrollbar, and the page behind does not scroll |
 | F24 | Reduce Motion enabled | Bubble bounce and label slide-out animations are disabled |
 
 ## 2d. Cross-workspace alerts (G1–G10)
@@ -148,6 +148,45 @@ Needs two workspaces, each with a Claude terminal (or use hooks via `curl` as in
 | G8 | Notification text | Reads "<emoji> <workspace name> · <terminal name> needs your input" |
 | G9 | Rename the workspace and terminal, trigger again | New names and emoji used |
 | G10 | Mute everything in 🔔 | Bubbles still appear (silent); no chime, emote, or notification |
+
+## 2e. Scrolling, reordering, and moving between workspaces
+
+⟲ Reset state. Create ~30 terminals with the `$` square (hold it down / click repeatedly). Try each by hand: the mouse feel is not covered by automated tests.
+
+| ID | Steps | Expected |
+|---|---|---|
+| D1 | Hover the chip with 30 terminals | The column is capped to the room on screen; its bottom edge never passes the window's bottom edge, nor does it cover the tab bar |
+| D2 | Scroll the column with the wheel/trackpad | It scrolls smoothly; scrolling past the end does not scroll the page or terminal behind |
+| D3 | Shrink the window height a lot, hover again | The column re-caps to fit; still scrollable; chip stays inside |
+| D4 | Add a terminal while scrolled to the top | The new (active) terminal's square is scrolled into view when the column opens |
+| D5 | Click a square far down the list | It becomes active; reopening later shows it in view |
+| D6 | Press and hold a square, move 5+ px | A floating ghost (initials + title) follows the pointer; the original dims; the column stays open and labels stop sliding out |
+| D7 | Drag within the column | A glowing line shows the gap it will drop into |
+| D8 | Hover over its own slot | No line (dropping there is a no-op) |
+| D9 | Drop a square above the first row | It becomes first; all others keep their relative order |
+| D10 | Drop between two rows, moving down and moving up | Lands exactly where the line was shown |
+| D11 | Drop below the last row | It moves to the end |
+| D12 | Hold a square within ~36 px of the top or bottom of the column | The column auto-scrolls (faster the closer to the edge); stops when you move away |
+| D13 | Press Esc mid-drag, then release | Cancelled: order unchanged, ghost gone |
+| D14 | Release outside the column and outside any workspace tab | Nothing changes |
+| D15 | Drag a non-active square and drop it | The open terminal does not change (a drag is not a click) |
+| D16 | Quick click without moving | Selects as before (not treated as a drag) |
+| D17 | Drag a terminal that is running a command / full of output | After the drop its output, scrollback and running command are intact (it is the same shell) |
+| D18 | With two workspaces, drag a square over the **other** workspace's tab | The tab gets an orange outline; the ghost shows "→ <emoji> <name>" |
+| D19 | Hover the **current** workspace's own tab while dragging | No highlight (you can't move to where it already is) |
+| D20 | Drop on the other tab | The terminal leaves this workspace and is **appended to the end** of the other; its count changes (−1 / +1) |
+| D21 | After D20, open the other workspace | The moved terminal is last, is the open one, and shows its output |
+| D22 | After D20, check the current workspace | You stay in it (no jump); if the moved one was open, a neighbour is shown instead |
+| D23 | Move a Claude terminal across | It keeps running with its status dot; later alerts use the **new** workspace's emoji and name |
+| D24 | Move a workspace's only terminal out | The source workspace gets a fresh "Shell 1" (never empty) |
+| D25 | Move several terminals into the same workspace | They append in the order moved |
+| D26 | Move a terminal, quit, relaunch | Order and membership are restored |
+| D27 | Focus a square with the keyboard, press Alt+↑ / Alt+↓ | It moves one place up / down and keeps focus |
+| D28 | Alt+↑ on the first / Alt+↓ on the last | No change, no error |
+| D29 | Rename a terminal by double-click right after dragging | Works (the drag didn't leave a stuck state) |
+| D30 | Drag while an alert bubble is showing on a square | Bubble moves with the square; alert still clears when visited |
+| D31 | Start dragging, then switch apps (⌘Tab) and come back | No stuck ghost or `dnd-active` cursor; a new press works |
+| D32 | Run `pgrep -fl zsh` before and after moving a terminal | Same number of shells (nothing was killed or respawned), except D24 which adds one |
 
 ## 3. Resize and layout
 
@@ -377,7 +416,8 @@ Needs a Claude tab (see 9b). Use **🔔 → Test in 4s** to trigger an alert wit
 - Alert sounds are synthesized chimes (no custom sound or emote packs yet), and the emote set is fixed.
 - Claude Code's `SessionStart` hook isn't delivered to HTTP hooks (verified on 2.1.346), so a freshly started tab stays grey until its first prompt.
 - No dropdown for resuming past sessions and no split panes yet.
-- Terminals can't be dragged between workspaces yet; there are no keyboard shortcuts for switching workspaces or terminals.
+- Workspace tabs can't be reordered by dragging yet, and there are no keyboard shortcuts for switching workspaces or terminals. Moving a terminal across workspaces by keyboard isn't supported (reordering within one is: Alt+↑/↓).
+- Dropping a terminal on a workspace moves it there but does not switch you to that workspace.
 - The emoji palette has 12 entries (any emoji can be typed in); emoji repeat once all are used.
 
 ## Test run log

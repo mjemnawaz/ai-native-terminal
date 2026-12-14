@@ -7,9 +7,12 @@ import {
   addWorkspace,
   createShell,
   createWorkspace,
+  findSession,
+  moveSessionToWorkspace,
   removeSession,
   removeWorkspace,
   renameSession,
+  reorderSession,
   setActiveSession,
   setActiveWorkspace,
   updateWorkspace
@@ -27,6 +30,7 @@ export default function App() {
   const [ws, setWs] = useState<WorkspaceState | null>(null) // null until loaded
   const [dialog, setDialog] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null)
   const [focusSignal, setFocusSignal] = useState(0)
   const refocus = () => setFocusSignal((n) => n + 1)
   const update = (fn: (s: WorkspaceState) => WorkspaceState) => setWs((s) => (s ? fn(s) : s))
@@ -52,6 +56,16 @@ export default function App() {
   useEffect(() => {
     if (ws) window.api.saveWorkspaces(ws)
   }, [ws])
+
+  // Render terminals in a stable order, whatever their workspace or position. Moving a terminal's
+  // DOM node would reset its scrollback, so reordering/moving must never reorder these elements.
+  const renderOrder = useRef<string[]>([])
+  const allIds = ws ? ws.workspaces.flatMap((w) => w.sessions.map((s) => s.id)) : []
+  const present = new Set(allIds)
+  renderOrder.current = [
+    ...renderOrder.current.filter((id) => present.has(id)),
+    ...allIds.filter((id) => !renderOrder.current.includes(id))
+  ]
 
   if (!ws) return <div className="app" />
   const current = activeWorkspace(ws)
@@ -120,6 +134,7 @@ export default function App() {
           activeId={ws.activeWorkspaceId}
           statuses={statuses}
           attention={attention}
+          dropTargetId={dropTargetId}
           onSelect={(id) => {
             update((s) => setActiveWorkspace(s, id))
             refocus()
@@ -178,19 +193,33 @@ export default function App() {
 
       <div className="panes">
         {/* Every terminal stays mounted so its shell keeps running; only one is visible. */}
-        {ws.workspaces.flatMap((w) =>
-          w.sessions.map((s) => (
+        {renderOrder.current.map((id) => {
+          const found = findSession(ws, id)
+          if (!found) return null
+          const { workspace: w, session: s } = found
+          return (
             <Terminal
-              key={s.id}
+              key={id}
               session={s}
-              active={w.id === ws.activeWorkspaceId && s.id === w.activeSessionId}
+              active={w.id === ws.activeWorkspaceId && id === w.activeSessionId}
               focusSignal={focusSignal}
-              onExit={() => closeSession(w.id, s.id)}
+              onExit={() => closeSession(w.id, id)}
             />
-          ))
-        )}
+          )
+        })}
         <SessionSwitcher
           workspace={current}
+          others={ws.workspaces
+            .filter((w) => w.id !== current.id)
+            .map((w) => ({ id: w.id, name: w.name, emoji: w.emoji }))}
+          onReorder={(id, gap) => update((s) => reorderSession(s, current.id, id, gap))}
+          onMoveToWorkspace={(id, workspaceId) => {
+            update((s) =>
+              moveSessionToWorkspace(s, id, workspaceId, createShell(crypto.randomUUID(), []))
+            )
+            refocus()
+          }}
+          onDropTargetChange={setDropTargetId}
           statuses={statuses}
           attention={attention}
           onSelect={activateSession}

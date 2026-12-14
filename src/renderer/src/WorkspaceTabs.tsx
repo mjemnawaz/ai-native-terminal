@@ -10,6 +10,8 @@ interface Props {
   activeId: string
   statuses: Record<string, SessionStatus>
   attention: Record<string, AlertKind>
+  /** The workspace tab currently under a dragged terminal, if any. */
+  dropTargetId: string | null
   onSelect: (id: string) => void
   onRename: (id: string, name: string) => void
   onEmoji: (id: string, emoji: string) => void
@@ -34,7 +36,8 @@ export default function WorkspaceTabs(p: Props) {
         return (
           <div
             key={w.id}
-            className={`tab wtab ${w.id === p.activeId ? 'active' : ''} ${attn ? 'attn' : ''}`}
+            data-workspace-id={w.id}
+            className={`tab wtab ${w.id === p.activeId ? 'active' : ''} ${attn ? 'attn' : ''} ${p.dropTargetId === w.id ? 'drop-target' : ''}`}
             onClick={() => p.onSelect(w.id)}
             onDoubleClick={() => setEditingId(w.id)}
             title="Double-click to rename"

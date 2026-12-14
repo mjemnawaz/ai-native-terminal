@@ -15,8 +15,10 @@ import {
   parseState,
   pickEmoji,
   removeSession,
+  moveSessionToWorkspace,
   removeWorkspace,
   renameSession,
+  reorderSession,
   setActiveSession,
   setActiveWorkspace,
   updateWorkspace
@@ -259,6 +261,99 @@ describe('terminal updates', () => {
     removeSession(input, 'w1', 'a', sh('f'))
     renameSession(input, 'a', 'x')
     setActiveSession(input, 'd')
+    expect(JSON.stringify(input)).toBe(before)
+  })
+})
+
+describe('reorderSession', () => {
+  const ids = (s: WorkspaceState, w = 0) => s.workspaces[w].sessions.map((x) => x.id)
+  const abcd = (): WorkspaceState => ({
+    workspaces: [ws('w1', ['a', 'b', 'c', 'd'], 'c')],
+    activeWorkspaceId: 'w1'
+  })
+
+  it('moves a terminal later (gap index counts the original list)', () => {
+    expect(ids(reorderSession(abcd(), 'w1', 'a', 3))).toEqual(['b', 'c', 'a', 'd'])
+    expect(ids(reorderSession(abcd(), 'w1', 'a', 4))).toEqual(['b', 'c', 'd', 'a'])
+  })
+  it('moves a terminal earlier', () => {
+    expect(ids(reorderSession(abcd(), 'w1', 'd', 0))).toEqual(['d', 'a', 'b', 'c'])
+    expect(ids(reorderSession(abcd(), 'w1', 'd', 2))).toEqual(['a', 'b', 'd', 'c'])
+  })
+  it('is a no-op when dropped where it already is', () => {
+    expect(reorderSession(abcd(), 'w1', 'b', 1)).toEqual(abcd())
+    expect(reorderSession(abcd(), 'w1', 'b', 2)).toEqual(abcd())
+  })
+  it('clamps out-of-range gaps and ignores NaN', () => {
+    expect(ids(reorderSession(abcd(), 'w1', 'a', 99))).toEqual(['b', 'c', 'd', 'a'])
+    expect(ids(reorderSession(abcd(), 'w1', 'd', -5))).toEqual(['d', 'a', 'b', 'c'])
+    expect(reorderSession(abcd(), 'w1', 'a', NaN)).toEqual(abcd())
+  })
+  it('keeps the active terminal and never changes membership', () => {
+    const s = reorderSession(abcd(), 'w1', 'c', 0)
+    expect(s.workspaces[0].activeSessionId).toBe('c')
+    expect([...ids(s)].sort()).toEqual(['a', 'b', 'c', 'd'])
+  })
+  it('ignores unknown terminals and workspaces', () => {
+    expect(reorderSession(abcd(), 'w1', 'zzz', 0)).toEqual(abcd())
+    expect(reorderSession(abcd(), 'nope', 'a', 2)).toEqual(abcd())
+  })
+  it('does not mutate its input', () => {
+    const input = abcd()
+    const before = JSON.stringify(input)
+    reorderSession(input, 'w1', 'a', 4)
+    expect(JSON.stringify(input)).toBe(before)
+  })
+})
+
+describe('moveSessionToWorkspace', () => {
+  const ids = (s: WorkspaceState, w: number) => s.workspaces[w].sessions.map((x) => x.id)
+
+  it("appends to the END of the target and makes it the target's open terminal", () => {
+    const base: WorkspaceState = {
+      workspaces: [ws('w1', ['a', 'b', 'c'], 'b'), ws('w2', ['x', 'y'], 'x')],
+      activeWorkspaceId: 'w1'
+    }
+    const s = moveSessionToWorkspace(base, 'a', 'w2', sh('fresh'))
+    expect(ids(s, 1)).toEqual(['x', 'y', 'a'])
+    expect(s.workspaces[1].activeSessionId).toBe('a')
+    expect(ids(s, 0)).toEqual(['b', 'c'])
+  })
+  it('does not switch the current workspace', () => {
+    const s = moveSessionToWorkspace(two(), 'a', 'w2', sh('fresh'))
+    expect(s.activeWorkspaceId).toBe('w1')
+  })
+  it('picks a neighbour in the source when the active terminal leaves', () => {
+    const s = moveSessionToWorkspace(two(), 'b', 'w2', sh('fresh')) // b is w1\'s active
+    expect(ids(s, 0)).toEqual(['a', 'c'])
+    expect(s.workspaces[0].activeSessionId).toBe('a')
+  })
+  it("keeps the source's active terminal when another one leaves", () => {
+    expect(
+      moveSessionToWorkspace(two(), 'c', 'w2', sh('fresh')).workspaces[0].activeSessionId
+    ).toBe('b')
+  })
+  it("replaces a source's only terminal with a fresh shell (never empty)", () => {
+    const s = moveSessionToWorkspace(two(), 'd', 'w1', sh('fresh'))
+    expect(ids(s, 1)).toEqual(['fresh'])
+    expect(s.workspaces[1].activeSessionId).toBe('fresh')
+    expect(ids(s, 0)).toEqual(['a', 'b', 'c', 'd'])
+  })
+  it('is a no-op for the same workspace, unknown terminal, or unknown target', () => {
+    expect(moveSessionToWorkspace(two(), 'a', 'w1', sh('f'))).toEqual(two())
+    expect(moveSessionToWorkspace(two(), 'zzz', 'w2', sh('f'))).toEqual(two())
+    expect(moveSessionToWorkspace(two(), 'a', 'nope', sh('f'))).toEqual(two())
+  })
+  it('keeps every terminal id unique across the whole state', () => {
+    const s = moveSessionToWorkspace(two(), 'a', 'w2', sh('fresh'))
+    const all = s.workspaces.flatMap((w) => w.sessions.map((x) => x.id))
+    expect(new Set(all).size).toBe(all.length)
+    expect(parseState(s)).toEqual(s) // and the result is valid, persistable state
+  })
+  it('does not mutate its input', () => {
+    const input = two()
+    const before = JSON.stringify(input)
+    moveSessionToWorkspace(input, 'a', 'w2', sh('f'))
     expect(JSON.stringify(input)).toBe(before)
   })
 })
