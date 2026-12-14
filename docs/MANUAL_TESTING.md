@@ -16,6 +16,7 @@ Useful commands used below:
 | Purpose | Command |
 |---|---|
 | Saved sessions file | `cat ~/Library/Application\ Support/ai-native-terminal/sessions.json` |
+| Reset alert settings | DevTools console: `localStorage.removeItem('ant.alertPrefs')`, then reload |
 | Reset saved state | quit the app, then `rm ~/Library/Application\ Support/ai-native-terminal/sessions.json` |
 | List Claude transcripts | `ls ~/.claude/projects/*/*.jsonl` |
 | List running processes from the app | `pgrep -fl "claude\|zsh"` |
@@ -246,10 +247,14 @@ Needs a Claude tab (see 9b). Use **🔔 → Test in 4s** to trigger an alert wit
 | ID | Steps | Expected |
 |---|---|---|
 | X1 | In DevTools Console run `typeof require`, `typeof process` | `undefined` (no Node access in the renderer) |
-| X2 | In DevTools run `Object.keys(window.api)` | Only: spawn, listSessions, saveSession, removeSession, pickDirectory, write, resize, kill, onData, onExit |
+| X2 | In DevTools run `Object.keys(window.api)` | Exactly: spawn, listSessions, saveSession, removeSession, pickDirectory, write, resize, kill, onStatus, notify, onActivateTab, onData, onExit (13 keys). Update this row whenever `src/preload/index.ts` changes |
 | X3 | In DevTools run `window.api.spawn({id:'x',cols:80,rows:24,claude:{sessionId:'; touch /tmp/x',name:'a'}})` | Terminal shows `[could not start Claude: Invalid Claude session id...]`; **`/tmp/x` must not exist**; no Claude command is sent |
 | X4 | Paste a link into a terminal and cmd-click, or run `window.open('https://example.com')` in DevTools | Opens in the default browser, not inside the app |
 | X5 | Check the page's Content-Security-Policy (DevTools → Elements → `<head>`) | `default-src 'self'` is present |
+| X6 | In DevTools run `window.api.notify(1, null, {}, 'x')` and `window.api.notify('t', 'x'.repeat(100000), 'y'.repeat(100000), false)` | No crash and no error dialog; the second shows a notification with a truncated title and body (title ≤ 120 chars, body ≤ 240) |
+| X7 | While a Claude tab is open: `ls -l ~/Library/Application\ Support/ai-native-terminal/hooks` | Directory is `drwx------`, files are `-rw-------` (the token must not be readable by other users) |
+| X8 | `lsof -nP -iTCP -sTCP:LISTEN \| grep -i electron` | The hook server listens on `127.0.0.1` only, never `*` or a LAN address |
+| X9 | In DevTools run `localStorage.setItem('ant.alertPrefs', '{garbage')` and reload | App starts with default alert settings (all on); no error |
 
 ## 11. Build and packaging
 
