@@ -212,6 +212,35 @@ Requires `claude` logged in. Use a **new directory**, or one you've already trus
 | H18 | Turn off wifi, send a prompt | Status still tracks (hooks are local); Claude shows its own network error |
 | H19 | Resume a session (restart the app on a Claude tab with a transcript) | Hooks are attached to the resumed session (send a prompt: dot goes Working → Done) |
 
+## 9c. Alerts: sound, notifications, emotes
+
+Needs a Claude tab (see 9b). Use **🔔 → Test in 4s** to trigger an alert without waiting on Claude. macOS may ask for notification permission the first time: allow it for "Electron" in dev.
+
+| ID | Steps | Expected |
+|---|---|---|
+| A1 | Click 🔔 | Menu with Sound, Notifications (when away), Floating emotes (when watching), and two test buttons. Esc or a click outside closes it |
+| A2 | Watching a Claude tab: 🔔 → **Test now** | A soft two-note chime plays and ❓❗❓ float up from the bottom-right and fade out in ~2 s. No OS notification |
+| A3 | Wait for a real Claude reply to finish while watching that tab | Soft chime plus ✅✨✅ floating up |
+| A4 | Trigger a real permission prompt while watching | Soft chime plus ❓ emotes at the same moment the dialog appears |
+| A5 | 🔔 → **Test in 4s**, then switch to another tab | Louder chime and an OS notification "<name> needs your input". The tab gets a yellow underline. **No emote** |
+| A6 | Same, but switch to a different app instead | Same as A5; on macOS the Dock icon bounces once (waiting only) |
+| A7 | Click the OS notification | App comes to the front and switches to that tab; the underline clears |
+| A8 | Let a background tab get an alert, then click that tab | Underline clears |
+| A9 | Let a background tab get an alert, then click back into the window while that tab is still active | Underline clears |
+| A10 | Real Claude reply finishes while you're on another tab | Chime, notification "<name> finished", underline |
+| A11 | Untick **Sound**, run a test | Visuals still appear; silent |
+| A12 | Untick **Floating emotes**, run test now | Chime only |
+| A13 | Untick **Notifications**, run test in 4s elsewhere | Chime and underline, no OS notification |
+| A14 | Untick all three | Bell shows 🔕; background alerts still underline the tab |
+| A15 | Relaunch after changing settings | Settings are remembered |
+| A16 | Run Test now twice within 1.5 s | Only one alert fires (duplicates suppressed) |
+| A17 | Shell tabs: nothing ever alerts for them | No dot, chime, or emote |
+| A18 | Two Claude tabs: trigger tab B while watching tab A | B gets the notification and underline; A shows no emote |
+| A19 | macOS System Settings → Reduce Motion on | Emotes fade in place instead of floating |
+| A20 | Click through Focus / Do Not Disturb | OS notification is suppressed by the OS; chime and underline still happen |
+| A21 | Switch tabs while emotes are floating | They disappear with the old tab, with no errors |
+| A22 | Alerts when the notification's tab was closed before you click it | Click focuses the app; nothing breaks |
+
 ## 10. Security checks
 
 | ID | Steps | Expected |
@@ -247,7 +276,7 @@ Requires `claude` logged in. Use a **new directory**, or one you've already trus
 - Renaming a tab doesn't rename the session inside Claude Code.
 - Closing a tab removes it from the saved workspace (the Claude transcript remains on disk).
 - Command quoting targets zsh/bash; Windows PowerShell isn't supported yet.
-- Status is shown as a dot only: no notification sound, OS notification, or floating emote yet.
+- Alert sounds are synthesized chimes (no custom sound or emote packs yet), and the emote set is fixed.
 - Claude Code's `SessionStart` hook isn't delivered to HTTP hooks (verified on 2.1.346), so a freshly started tab stays grey until its first prompt.
 - No dropdown for resuming past sessions and no split panes yet.
 

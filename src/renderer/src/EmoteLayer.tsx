@@ -1,0 +1,54 @@
+export interface Emote {
+  id: string
+  tabId: string
+  emoji: string
+  /** Horizontal start position, in % of the pane width. */
+  left: number
+  /** Sideways drift while floating up, in px. */
+  drift: number
+  /** Stagger, in ms. */
+  delay: number
+}
+
+const EMOJI = { waiting: ['❓', '❗', '❓'], done: ['✅', '✨', '✅'] } as const
+
+/** A small burst of floating emotes, like reactions sent to a streamer. */
+export function makeEmotes(kind: 'waiting' | 'done', tabId: string): Emote[] {
+  return EMOJI[kind].map((emoji, i) => ({
+    id: crypto.randomUUID(),
+    tabId,
+    emoji,
+    left: 78 + Math.random() * 16,
+    drift: Math.round((Math.random() - 0.5) * 70),
+    delay: i * 140
+  }))
+}
+
+export default function EmoteLayer({
+  emotes,
+  onDone
+}: {
+  emotes: Emote[]
+  onDone: (id: string) => void
+}) {
+  return (
+    <div className="emote-layer" aria-hidden="true">
+      {emotes.map((e) => (
+        <span
+          key={e.id}
+          className="emote"
+          style={
+            {
+              left: `${e.left}%`,
+              animationDelay: `${e.delay}ms`,
+              '--drift': `${e.drift}px`
+            } as React.CSSProperties
+          }
+          onAnimationEnd={() => onDone(e.id)}
+        >
+          {e.emoji}
+        </span>
+      ))}
+    </div>
+  )
+}

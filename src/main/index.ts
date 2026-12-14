@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import os from 'node:os'
@@ -73,7 +73,8 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: false,
+      autoplayPolicy: 'no-user-gesture-required' // alert chimes play while you're in another app
     }
   })
 
@@ -146,6 +147,34 @@ function registerIpc(): void {
         )
       }
     }
+  })
+
+  // Keep references so notifications aren't garbage-collected before the user clicks them.
+  const live = new Set<Notification>()
+  ipcMain.on('notify:show', (e, tabId: unknown, title: unknown, body: unknown, bounce: unknown) => {
+    if (typeof tabId !== 'string' || typeof title !== 'string' || typeof body !== 'string') return
+    const win = BrowserWindow.fromWebContents(e.sender)
+    if (!win || win.isDestroyed()) return
+    if (Notification.isSupported()) {
+      // silent: the renderer plays its own chime.
+      const n = new Notification({
+        title: title.slice(0, 120),
+        body: body.slice(0, 240),
+        silent: true
+      })
+      live.add(n)
+      n.on('click', () => {
+        if (win.isDestroyed()) return
+        if (win.isMinimized()) win.restore()
+        win.show()
+        win.focus()
+        win.webContents.send('tab:activate', tabId)
+      })
+      n.on('close', () => live.delete(n))
+      n.show()
+    }
+    if (bounce === true && process.platform === 'darwin' && !win.isFocused())
+      app.dock?.bounce('informational')
   })
 
   ipcMain.handle('sessions:list', () => store.list())

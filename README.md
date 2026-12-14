@@ -12,8 +12,8 @@ A terminal built for working with AI coding agents. Run several [Claude Code](ht
 - [x] Rename tabs (double-click) and restore your open tabs on launch
 - [ ] Dropdown of past and running sessions (name, directory, last activity)
 - [x] Live status dot per session: working, waiting for input, done (via Claude Code hooks)
-- [ ] Notification sound + OS notification when a background session needs you
-- [ ] Floating emote overlay when the focused session needs you
+- [x] Notification sound + OS notification + tab highlight when a background session needs you
+- [x] Floating emote overlay (and a softer chime) when the session you're watching needs you
 - [ ] Split panes and saved workspaces
 
 ## How status detection will work

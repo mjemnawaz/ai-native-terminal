@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SavedSession, SessionStatus } from '@shared/types'
 import { nextName } from '@shared/names'
+import EmoteLayer from './EmoteLayer'
 import NewSessionDialog from './NewSessionDialog'
 import Terminal from './Terminal'
+import { useAlerts } from './useAlerts'
+import type { AlertPrefs } from '@shared/alerts'
 
 const HOME = '~'
 
@@ -20,12 +23,17 @@ export default function App() {
   const [dialog, setDialog] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [focusSignal, setFocusSignal] = useState(0)
-  const [statuses, setStatuses] = useState<Record<string, SessionStatus>>({})
+  const [menuOpen, setMenuOpen] = useState(false)
   const refocus = () => setFocusSignal((n) => n + 1)
 
-  useEffect(
-    () => window.api.onStatus((id, status) => setStatuses((prev) => ({ ...prev, [id]: status }))),
-    []
+  const activate = (id: string) => {
+    setActiveId(id)
+    refocus()
+  }
+  const { statuses, emotes, removeEmote, attention, prefs, setPrefs, testAlert } = useAlerts(
+    activeId,
+    tabs,
+    activate
   )
 
   // Restore the saved workspace once on startup. The ref stops React StrictMode's dev-only
@@ -48,11 +56,6 @@ export default function App() {
     window.api.saveSession(s)
     setTabs((prev) => [...(prev ?? []), s])
     setActiveId(s.id)
-    refocus()
-  }
-
-  const activate = (id: string) => {
-    setActiveId(id)
     refocus()
   }
 
@@ -99,7 +102,7 @@ export default function App() {
         {tabs.map((t) => (
           <div
             key={t.id}
-            className={`tab ${t.id === activeId ? 'active' : ''}`}
+            className={`tab ${t.id === activeId ? 'active' : ''} ${attention[t.id] ? 'attn' : ''}`}
             onClick={() => activate(t.id)}
             onDoubleClick={() => setEditingId(t.id)}
             title="Double-click to rename"
@@ -134,7 +137,31 @@ export default function App() {
         <button className="add claude" onClick={() => setDialog(true)} title="New Claude session">
           ✦ New Claude session
         </button>
+        <button
+          className="add bell"
+          onClick={() => setMenuOpen((o) => !o)}
+          title="Alert settings"
+          aria-label="Alert settings"
+          aria-expanded={menuOpen}
+        >
+          {prefs.sound || prefs.notifications || prefs.emotes ? '🔔' : '🔕'}
+        </button>
       </div>
+      {menuOpen && (
+        <AlertMenu
+          prefs={prefs}
+          onChange={setPrefs}
+          onTest={(delay) => {
+            setMenuOpen(false)
+            refocus()
+            testAlert(delay)
+          }}
+          onClose={() => {
+            setMenuOpen(false)
+            refocus()
+          }}
+        />
+      )}
       <div className="panes">
         {tabs.map((t) => (
           <Terminal
@@ -145,6 +172,7 @@ export default function App() {
             onExit={() => close(t.id)}
           />
         ))}
+        <EmoteLayer emotes={emotes.filter((e) => e.tabId === activeId)} onDone={removeEmote} />
       </div>
       {dialog && (
         <NewSessionDialog
@@ -200,5 +228,55 @@ function StatusDot({ status }: { status: SessionStatus }) {
       aria-label={STATUS_LABEL[status]}
       title={STATUS_LABEL[status]}
     />
+  )
+}
+
+function AlertMenu({
+  prefs,
+  onChange,
+  onTest,
+  onClose
+}: {
+  prefs: AlertPrefs
+  onChange: (p: AlertPrefs) => void
+  onTest: (delayMs: number) => void
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const row = (key: keyof AlertPrefs, label: string) => (
+    <label className="menu-row">
+      <input
+        type="checkbox"
+        checked={prefs[key]}
+        onChange={(e) => onChange({ ...prefs, [key]: e.target.checked })}
+      />
+      {label}
+    </label>
+  )
+  return (
+    <div className="menu-backdrop" onMouseDown={onClose}>
+      <div
+        className="menu"
+        onMouseDown={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-label="Alert settings"
+      >
+        <div className="menu-title">Alerts</div>
+        {row('sound', 'Sound')}
+        {row('notifications', 'Notifications (when away)')}
+        {row('emotes', 'Floating emotes (when watching)')}
+        <div className="menu-actions">
+          <button onClick={() => onTest(0)}>Test now</button>
+          <button onClick={() => onTest(4000)} title="Switch tabs or apps within 4 seconds">
+            Test in 4s
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }

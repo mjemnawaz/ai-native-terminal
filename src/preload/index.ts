@@ -16,6 +16,13 @@ const api = {
     ipcRenderer.on('session:status', fn)
     return () => ipcRenderer.removeListener('session:status', fn)
   },
+  notify: (tabId: string, title: string, body: string, bounce: boolean): void =>
+    ipcRenderer.send('notify:show', tabId, title, body, bounce),
+  onActivateTab: (cb: (id: string) => void): (() => void) => {
+    const fn = (_: unknown, id: string): void => cb(id)
+    ipcRenderer.on('tab:activate', fn)
+    return () => ipcRenderer.removeListener('tab:activate', fn)
+  },
   onData: (cb: (id: string, data: string) => void): (() => void) => {
     const fn = (_: unknown, id: string, data: string): void => cb(id, data)
     ipcRenderer.on('terminal:data', fn)
