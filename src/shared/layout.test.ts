@@ -8,8 +8,10 @@ import {
   columnMaxHeight,
   dragRange,
   dragToFraction,
+  finalIndexToGap,
   insertionIndex,
   panelHeight,
+  previewOrder,
   shouldAnchorUp
 } from './layout'
 
@@ -106,5 +108,38 @@ describe('columnMaxHeight', () => {
   })
   it('gives more room when there is more space', () => {
     expect(columnMaxHeight(20, 900, false)).toBeGreaterThan(columnMaxHeight(600, 900, false))
+  })
+})
+
+describe('previewOrder', () => {
+  const ids = ['a', 'b', 'c', 'd']
+  it('places the dragged id at the target slot and shifts the others', () => {
+    expect(previewOrder(ids, 'a', 2)).toEqual(['b', 'c', 'a', 'd'])
+    expect(previewOrder(ids, 'd', 0)).toEqual(['d', 'a', 'b', 'c'])
+    expect(previewOrder(ids, 'b', 3)).toEqual(['a', 'c', 'd', 'b'])
+  })
+  it('keeps the original order when dropped in place', () => {
+    expect(previewOrder(ids, 'b', 1)).toEqual(ids)
+  })
+  it('clamps out-of-range slots and tolerates NaN', () => {
+    expect(previewOrder(ids, 'a', 99)).toEqual(['b', 'c', 'd', 'a'])
+    expect(previewOrder(ids, 'd', -3)).toEqual(['d', 'a', 'b', 'c'])
+    expect(previewOrder(ids, 'c', NaN)).toEqual(ids)
+  })
+  it('ignores unknown ids and never mutates its input', () => {
+    expect(previewOrder(ids, 'zzz', 1)).toEqual(ids)
+    previewOrder(ids, 'a', 3)
+    expect(ids).toEqual(['a', 'b', 'c', 'd'])
+  })
+  it('always contains each id exactly once', () => {
+    for (let k = 0; k < 6; k++) expect([...previewOrder(ids, 'b', k)].sort()).toEqual(ids)
+  })
+})
+
+describe('finalIndexToGap', () => {
+  it('maps an end position to the gap reorderSession expects', () => {
+    expect(finalIndexToGap(0, 2)).toBe(3) // a at 0 -> ends at 2 => gap after c
+    expect(finalIndexToGap(3, 0)).toBe(0)
+    expect(finalIndexToGap(2, 2)).toBe(2) // unchanged position
   })
 })

@@ -160,23 +160,25 @@ Needs two workspaces, each with a Claude terminal (or use hooks via `curl` as in
 | D3 | Shrink the window height a lot, hover again | The column re-caps to fit; still scrollable; chip stays inside |
 | D4 | Add a terminal while scrolled to the top | The new (active) terminal's square is scrolled into view when the column opens |
 | D5 | Click a square far down the list | It becomes active; reopening later shows it in view |
-| D6 | Press and hold a square, move 5+ px | A floating ghost (initials + title) follows the pointer; the original dims; the column stays open and labels stop sliding out |
-| D7 | Drag within the column | A glowing line shows the gap it will drop into |
+| D6 | Press and hold a square, move 5+ px | The square lifts out of the list: a floating icon (initials only, no text overlay) is centred on the pointer and never leaves the window, even at the corners; its old spot becomes a dashed slot; labels stop sliding out |
+| D7 | Drag within the column | The other squares slide smoothly aside to open the dashed slot where it will land, like moving an app icon on a phone |
 | D8 | Hover over its own slot | No line (dropping there is a no-op) |
 | D9 | Drop a square above the first row | It becomes first; all others keep their relative order |
 | D10 | Drop between two rows, moving down and moving up | Lands exactly where the line was shown |
 | D11 | Drop below the last row | It moves to the end |
 | D12 | Hold a square within ~36 px of the top or bottom of the column | The column auto-scrolls (faster the closer to the edge); stops when you move away |
+| D13b | Drag a square within the column and release (also try a quick double-click right after) | The rename input does **not** open and titles stay collapsed until you move the pointer ~8px; a deliberate double-click later still renames |
+| D13c | With 20+ terminals scrolled to the top, drag a square away and back over the column | The column does not jump to the open terminal; the drop lands where you release |
 | D13 | Press Esc mid-drag, then release | Cancelled: order unchanged, ghost gone |
 | D14 | Release outside the column and outside any workspace tab | Nothing changes |
 | D15 | Drag a non-active square and drop it | The open terminal does not change (a drag is not a click) |
 | D16 | Quick click without moving | Selects as before (not treated as a drag) |
 | D17 | Drag a terminal that is running a command / full of output | After the drop its output, scrollback and running command are intact (it is the same shell) |
-| D18 | With two workspaces, drag a square over the **other** workspace's tab | The tab gets an orange outline; the ghost shows "→ <emoji> <name>" |
+| D18 | With two workspaces, drag a square over the **other** workspace's tab | The tab gets an orange outline and the floating icon shrinks slightly; the list does not reshuffle |
 | D19 | Hover the **current** workspace's own tab while dragging | No highlight (you can't move to where it already is) |
 | D20 | Drop on the other tab | The terminal leaves this workspace and is **appended to the end** of the other; its count changes (−1 / +1) |
-| D21 | After D20, open the other workspace | The moved terminal is last, is the open one, and shows its output |
-| D22 | After D20, check the current workspace | You stay in it (no jump); if the moved one was open, a neighbour is shown instead |
+| D21 | After D20, look at the destination workspace | The moved terminal is last, is the open one, and shows its output |
+| D22 | After D20, check the current workspace | The view **switches** to the destination workspace right away, with the moved terminal open there (check the source separately: a neighbour is shown if the moved one was open) |
 | D23 | Move a Claude terminal across | It keeps running with its status dot; later alerts use the **new** workspace's emoji and name |
 | D24 | Move a workspace's only terminal out | The source workspace gets a fresh "Shell 1" (never empty) |
 | D25 | Move several terminals into the same workspace | They append in the order moved |
@@ -417,7 +419,6 @@ Needs a Claude tab (see 9b). Use **🔔 → Test in 4s** to trigger an alert wit
 - Claude Code's `SessionStart` hook isn't delivered to HTTP hooks (verified on 2.1.346), so a freshly started tab stays grey until its first prompt.
 - No dropdown for resuming past sessions and no split panes yet.
 - Workspace tabs can't be reordered by dragging yet, and there are no keyboard shortcuts for switching workspaces or terminals. Moving a terminal across workspaces by keyboard isn't supported (reordering within one is: Alt+↑/↓).
-- Dropping a terminal on a workspace moves it there but does not switch you to that workspace.
 - The emoji palette has 12 entries (any emoji can be typed in); emoji repeat once all are used.
 
 ## Test run log

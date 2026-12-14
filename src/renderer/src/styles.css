@@ -578,27 +578,6 @@ body,
 .sq-row {
   position: relative;
 }
-.sq-row.source {
-  opacity: 0.35;
-}
-.sq-row.drop-before::before,
-.sq-row.drop-after::after {
-  content: '';
-  position: absolute;
-  left: -2px;
-  right: -2px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--accent);
-  box-shadow: 0 0 6px var(--accent);
-  z-index: 2;
-}
-.sq-row.drop-before::before {
-  top: -4px;
-}
-.sq-row.drop-after::after {
-  bottom: -4px;
-}
 .switcher.sorting .column {
   display: flex;
 }
@@ -617,40 +596,82 @@ body.dnd-active * {
   user-select: none;
   cursor: grabbing !important;
 }
-.drag-ghost {
-  position: fixed;
-  z-index: 1000;
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--bar);
-  border: 1px solid var(--accent);
-  border-radius: 9px;
-  padding: 4px 10px 4px 4px;
-  font-size: 12px;
-  color: var(--text);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-  white-space: nowrap;
-}
-.sq-ghost {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  display: grid;
-  place-items: center;
-  font-size: 10px;
-  font-weight: 600;
-}
-.ghost-hint {
-  color: var(--accent);
-  font-weight: 600;
-}
 .wtab.drop-target {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
   background: rgba(217, 140, 95, 0.14);
   border-radius: 8px;
+}
+
+/* ---------- Phone-style drag: the square lifts out, the others slide aside ---------- */
+.column {
+  position: relative;
+}
+.sq-row {
+  will-change: transform;
+}
+/* The dragged terminal's own row becomes an empty dashed slot that marks where it will land. */
+.sq-row.slot .sq,
+.sq-row.slot .sq-label {
+  visibility: hidden;
+}
+.sq-row.slot::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1.5px dashed var(--accent);
+  background: rgba(217, 140, 95, 0.12);
+}
+.drag-ghost {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--bar);
+  border: 1.5px solid var(--accent);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.55),
+    0 0 0 4px rgba(217, 140, 95, 0.18);
+  animation: lift 0.14s ease-out;
+  transition: transform 0.12s ease;
+}
+.drag-ghost.over-tab {
+  transform: scale(0.82);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.5),
+    0 0 0 5px rgba(217, 140, 95, 0.35);
+}
+@keyframes lift {
+  from {
+    transform: scale(0.7);
+  }
+}
+/* After a drop the pointer is still over the square: don't pop its title open until it moves. */
+.switcher.settling .sq-label {
+  max-width: 0 !important;
+  opacity: 0 !important;
+  padding: 0 !important;
+  border-width: 0;
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .drag-ghost {
+    animation: none;
+    transition: none;
+  }
+  .sq-row {
+    will-change: auto;
+  }
 }

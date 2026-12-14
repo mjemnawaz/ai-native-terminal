@@ -319,9 +319,13 @@ describe('moveSessionToWorkspace', () => {
     expect(s.workspaces[1].activeSessionId).toBe('a')
     expect(ids(s, 0)).toEqual(['b', 'c'])
   })
-  it('does not switch the current workspace', () => {
-    const s = moveSessionToWorkspace(two(), 'a', 'w2', sh('fresh'))
-    expect(s.activeWorkspaceId).toBe('w1')
+  it('switches the view to the target workspace', () => {
+    expect(moveSessionToWorkspace(two(), 'a', 'w2', sh('fresh')).activeWorkspaceId).toBe('w2')
+  })
+  it('switches even when the source was not the active workspace', () => {
+    const s = moveSessionToWorkspace({ ...two(), activeWorkspaceId: 'w2' }, 'a', 'w2', sh('fresh'))
+    expect(s.activeWorkspaceId).toBe('w2')
+    expect(s.workspaces[1].activeSessionId).toBe('a')
   })
   it('picks a neighbour in the source when the active terminal leaves', () => {
     const s = moveSessionToWorkspace(two(), 'b', 'w2', sh('fresh')) // b is w1\'s active

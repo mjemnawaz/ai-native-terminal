@@ -209,9 +209,6 @@ export default function App() {
         })}
         <SessionSwitcher
           workspace={current}
-          others={ws.workspaces
-            .filter((w) => w.id !== current.id)
-            .map((w) => ({ id: w.id, name: w.name, emoji: w.emoji }))}
           onReorder={(id, gap) => update((s) => reorderSession(s, current.id, id, gap))}
           onMoveToWorkspace={(id, workspaceId) => {
             update((s) =>

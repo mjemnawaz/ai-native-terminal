@@ -302,9 +302,9 @@ export function reorderSession(
 }
 
 /**
- * Move a terminal to another workspace: it is appended to the end of that workspace's list and
- * becomes its open terminal. The view does not jump; the current workspace stays current. If it
- * was the source's last terminal, the source gets `freshShell` so it is never empty.
+ * Move a terminal to another workspace: it is appended to the end of that workspace's list,
+ * becomes its open terminal, and the view switches to that workspace. If it was the source's last
+ * terminal, the source gets `freshShell` so it is never empty.
  */
 export function moveSessionToWorkspace(
   state: WorkspaceState,
@@ -318,7 +318,7 @@ export function moveSessionToWorkspace(
   const sourceId = found.workspace.id
 
   return {
-    ...state,
+    activeWorkspaceId: targetWorkspaceId,
     workspaces: state.workspaces.map((w) => {
       if (w.id === sourceId) {
         if (w.sessions.length === 1) {

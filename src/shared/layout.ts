@@ -65,3 +65,26 @@ export function columnMaxHeight(top: number, containerHeight: number, up: boolea
   const space = up ? top - EDGE_MARGIN : containerHeight - (top + CHIP_SIZE) - EDGE_MARGIN
   return Math.max(2 * ROW_SIZE + ROW_GAP, space - 2 * PANEL_GAP)
 }
+
+/**
+ * The terminal order to preview while one is being dragged: the dragged id sits at `finalIndex`
+ * (its slot), and everything else keeps its relative order and shifts to make room.
+ */
+export function previewOrder(
+  ids: readonly string[],
+  draggedId: string,
+  finalIndex: number
+): string[] {
+  const from = ids.indexOf(draggedId)
+  if (from === -1) return [...ids]
+  const rest = ids.filter((id) => id !== draggedId)
+  const at = Number.isFinite(finalIndex)
+    ? Math.min(Math.max(Math.trunc(finalIndex), 0), rest.length)
+    : from
+  return [...rest.slice(0, at), draggedId, ...rest.slice(at)]
+}
+
+/** Convert "ends up at index `finalIndex`" into the gap index `reorderSession` expects. */
+export function finalIndexToGap(from: number, finalIndex: number): number {
+  return finalIndex > from ? finalIndex + 1 : finalIndex
+}

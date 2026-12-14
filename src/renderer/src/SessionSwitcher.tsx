@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { AlertKind } from '@shared/alerts'
 import {
@@ -8,7 +8,9 @@ import {
   clamp01,
   columnMaxHeight,
   dragToFraction,
+  finalIndexToGap,
   insertionIndex,
+  previewOrder,
   shouldAnchorUp
 } from '@shared/layout'
 import type { SessionStatus, Workspace } from '@shared/types'
@@ -22,11 +24,16 @@ const SCROLL_ZONE_PX = 36
 const SCROLL_MAX_SPEED = 14
 /** Labels slide out to the left of the column, so the drop zone extends that far. */
 const LABEL_REACH_PX = 260
+/** After a drop, titles stay collapsed until the pointer has really moved. */
+const SETTLE_DISTANCE_PX = 8
+/** Ignore a double-click this soon after a drop: it can't be a deliberate rename. */
+const DBLCLICK_GUARD_MS = 500
+/** Half the size of the floating square, used to keep it inside the window. */
+const GHOST_HALF_PX = 20
+const SLIDE_MS = 170
 
 interface Props {
   workspace: Workspace
-  /** The other workspaces, as drop targets for moving a terminal. */
-  others: { id: string; name: string; emoji: string }[]
   statuses: Record<string, SessionStatus>
   attention: Record<string, AlertKind>
   onSelect: (sessionId: string) => void
@@ -43,18 +50,22 @@ interface Props {
 
 interface DragView {
   id: string
-  label: string
   initials: string
   x: number
   y: number
-  dropIndex: number | null
+  /** Where it would land among the OTHER terminals (0..n-1), or null when not over the column. */
+  finalIndex: number | null
   overWorkspaceId: string | null
 }
 
+const prefersReducedMotion = (): boolean =>
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
 /**
  * A draggable chip on the right edge. Hover (or click to pin) to expand a scrollable column of
- * small squares, one per terminal in the workspace. Drag a square to reorder it, or onto another
- * workspace's tab to move it there.
+ * small squares, one per terminal in the workspace. Pick a square up and it lifts out of the
+ * column and follows the pointer while the others slide aside to make room, like moving an app
+ * icon on a phone. Drop it in the column to reorder, or on another workspace's tab to move it.
  */
 export default function SessionSwitcher(p: Props) {
   const root = useRef<HTMLDivElement>(null)
@@ -68,6 +79,8 @@ export default function SessionSwitcher(p: Props) {
   const [movingChip, setMovingChip] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [dragView, setDragView] = useState<DragView | null>(null)
+  /** True right after a drop, until the pointer moves: keeps titles from popping open. */
+  const [settling, setSettling] = useState(false)
   const chipDrag = useRef<{ startY: number; startFraction: number; moved: boolean } | null>(null)
 
   // Latest props for use inside window-level drag listeners.
@@ -145,25 +158,53 @@ export default function SessionSwitcher(p: Props) {
     else setPinned((v) => !v) // a plain click pins/unpins the column
   }
 
-  // ---------- dragging a square: reorder, or move to another workspace ----------
+  // ---------- sliding squares aside (FLIP) ----------
+  // Whenever rows change position (a gap opens, a terminal closes, ...) animate each from where it
+  // was to where it is now, instead of snapping.
+  const rowTops = useRef(new Map<string, number>())
+  useLayoutEffect(() => {
+    const col = columnRef.current
+    if (!col) return
+    const reduce = prefersReducedMotion()
+    const next = new Map<string, number>()
+    col.querySelectorAll<HTMLElement>('.sq-row[data-sid]').forEach((el) => {
+      const id = el.dataset.sid as string
+      const now = el.offsetTop
+      next.set(id, now)
+      const before = rowTops.current.get(id)
+      if (before !== undefined && before !== now && !reduce) {
+        el.style.transition = 'none'
+        el.style.transform = `translateY(${before - now}px)`
+        void el.offsetHeight // commit the starting position before animating
+        el.style.transition = `transform ${SLIDE_MS}ms ease`
+        el.style.transform = ''
+      }
+    })
+    rowTops.current = next
+  })
+
+  // ---------- picking a square up ----------
   const press = useRef<{ id: string; startX: number; startY: number; active: boolean } | null>(null)
   const pointer = useRef({ x: 0, y: 0 })
-  const target = useRef<{ dropIndex: number | null; overWorkspaceId: string | null }>({
-    dropIndex: null,
+  const target = useRef<{ finalIndex: number | null; overWorkspaceId: string | null }>({
+    finalIndex: null,
     overWorkspaceId: null
   })
   const raf = useRef(0)
   const suppressClick = useRef(false)
+  const lastDropAt = useRef(0)
+  const dropPoint = useRef({ x: 0, y: 0 })
   const listeners = useRef<{
     move: (e: PointerEvent) => void
     up: () => void
     key: (e: KeyboardEvent) => void
   } | null>(null)
 
-  /** Work out what is under the pointer: another workspace's tab, or a gap in the column. */
+  /** Work out what is under the pointer: another workspace's tab, or a slot in the column. */
   const evaluate = useCallback((x: number, y: number) => {
-    if (!press.current?.active) return
-    let dropIndex: number | null = null
+    const pr = press.current
+    if (!pr?.active) return
+    let finalIndex: number | null = null
     let overWorkspaceId: string | null = null
     const tab = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-workspace-id]')
     const col = columnRef.current
@@ -177,16 +218,18 @@ export default function SessionSwitcher(p: Props) {
         y >= r.top - 8 &&
         y <= r.bottom + 8
       ) {
-        const rowEls = col.querySelectorAll<HTMLElement>('.sq-row[data-sid]')
-        const mids = Array.from(rowEls, (el) => {
-          const b = el.getBoundingClientRect()
-          return b.top + b.height / 2
+        // Compare against the OTHER rows using layout positions (not animated ones), so the
+        // sliding animation can't make the slot flicker back and forth.
+        const colTop = r.top - col.scrollTop
+        const mids: number[] = []
+        col.querySelectorAll<HTMLElement>('.sq-row[data-sid]').forEach((el) => {
+          if (el.dataset.sid !== pr.id) mids.push(colTop + el.offsetTop + el.offsetHeight / 2)
         })
-        dropIndex = insertionIndex(mids, y)
+        finalIndex = insertionIndex(mids, y)
       }
     }
-    target.current = { dropIndex, overWorkspaceId }
-    setDragView((v) => (v ? { ...v, x, y, dropIndex, overWorkspaceId } : v))
+    target.current = { finalIndex, overWorkspaceId }
+    setDragView((v) => (v ? { ...v, x, y, finalIndex, overWorkspaceId } : v))
     latest.current.onDropTargetChange(overWorkspaceId)
   }, [])
 
@@ -229,14 +272,25 @@ export default function SessionSwitcher(p: Props) {
     raf.current = 0
     document.body.classList.remove('dnd-active')
     if (!pr?.active) return // it was just a click; let onClick handle it
+
     suppressClick.current = true // the click that follows a drag must not select
     setTimeout(() => (suppressClick.current = false), 0)
+    lastDropAt.current = Date.now()
+    dropPoint.current = { ...pointer.current }
+    setSettling(true) // keep titles collapsed until the pointer moves
     setDragView(null)
     latest.current.onDropTargetChange(null)
     if (!apply) return
-    const { dropIndex, overWorkspaceId } = target.current
-    if (overWorkspaceId) latest.current.onMoveToWorkspace(pr.id, overWorkspaceId)
-    else if (dropIndex !== null) latest.current.onReorder(pr.id, dropIndex)
+
+    const { finalIndex, overWorkspaceId } = target.current
+    if (overWorkspaceId) {
+      latest.current.onMoveToWorkspace(pr.id, overWorkspaceId)
+    } else if (finalIndex !== null) {
+      const from = latest.current.workspace.sessions.findIndex((s) => s.id === pr.id)
+      if (from !== -1 && finalIndex !== from) {
+        latest.current.onReorder(pr.id, finalIndexToGap(from, finalIndex))
+      }
+    }
   }, [])
 
   useEffect(() => {
@@ -250,13 +304,14 @@ export default function SessionSwitcher(p: Props) {
             return
           pr.active = true
           const s = latest.current.workspace.sessions.find((x) => x.id === pr.id)
+          const from = latest.current.workspace.sessions.findIndex((x) => x.id === pr.id)
+          target.current = { finalIndex: from, overWorkspaceId: null }
           setDragView({
             id: pr.id,
-            label: s?.name ?? '',
             initials: abbreviate(s?.name ?? ''),
             x: e.clientX,
             y: e.clientY,
-            dropIndex: null,
+            finalIndex: from,
             overWorkspaceId: null
           })
           document.body.classList.add('dnd-active')
@@ -274,6 +329,17 @@ export default function SessionSwitcher(p: Props) {
   // Never leave window listeners behind if the switcher unmounts mid-drag.
   useEffect(() => () => finish(false), [finish])
 
+  // After a drop, let titles slide out again once the pointer has actually moved.
+  useEffect(() => {
+    if (!settling) return
+    const onMove = (e: PointerEvent) => {
+      const d = dropPoint.current
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) >= SETTLE_DISTANCE_PX) setSettling(false)
+    }
+    window.addEventListener('pointermove', onMove)
+    return () => window.removeEventListener('pointermove', onMove)
+  }, [settling])
+
   const beginPress = (e: React.PointerEvent, id: string) => {
     if (e.button !== 0 || editingId) return
     press.current = { id, startX: e.clientX, startY: e.clientY, active: false }
@@ -286,27 +352,49 @@ export default function SessionSwitcher(p: Props) {
     window.addEventListener('keydown', l.key)
   }
 
-  const sessions = p.workspace.sessions
-  const dragFrom = dragView ? sessions.findIndex((s) => s.id === dragView.id) : -1
-  const showDrop =
-    !!dragView &&
-    dragView.dropIndex !== null &&
-    dragView.dropIndex !== dragFrom &&
-    dragView.dropIndex !== dragFrom + 1
-  const dropTarget = dragView?.overWorkspaceId
-    ? p.others.find((o) => o.id === dragView.overWorkspaceId)
-    : undefined
+  const startRename = (id: string) => {
+    if (Date.now() - lastDropAt.current < DBLCLICK_GUARD_MS) return
+    setEditingId(id)
+  }
+
+  // While dragging, show the order the drop would produce; the dragged square's own row becomes
+  // an empty dashed slot that the others slide around.
+  const baseIds = p.workspace.sessions.map((s) => s.id)
+  const originalIndex = dragView ? baseIds.indexOf(dragView.id) : -1
+  const shownIds = dragView
+    ? previewOrder(baseIds, dragView.id, dragView.finalIndex ?? originalIndex)
+    : baseIds
+  const byId = new Map(p.workspace.sessions.map((s) => [s.id, s]))
 
   const chipAttention =
-    sessions.map((s) => p.attention[s.id]).find((k) => k === 'waiting') ??
-    sessions.map((s) => p.attention[s.id]).find(Boolean)
+    p.workspace.sessions.map((s) => p.attention[s.id]).find((k) => k === 'waiting') ??
+    p.workspace.sessions.map((s) => p.attention[s.id]).find(Boolean)
+
+  // The floating square follows the pointer but never leaves the window.
+  const ghostX = dragView
+    ? Math.min(Math.max(dragView.x, GHOST_HALF_PX), window.innerWidth - GHOST_HALF_PX)
+    : 0
+  const ghostY = dragView
+    ? Math.min(Math.max(dragView.y, GHOST_HALF_PX), window.innerHeight - GHOST_HALF_PX)
+    : 0
 
   return (
     <div
       ref={root}
-      className={`switcher ${up ? 'up' : ''} ${pinned ? 'open' : ''} ${movingChip ? 'dragging' : ''} ${dragView ? 'sorting' : ''}`}
+      className={[
+        'switcher',
+        up ? 'up' : '',
+        pinned ? 'open' : '',
+        movingChip ? 'dragging' : '',
+        dragView ? 'sorting' : '',
+        settling ? 'settling' : ''
+      ]
+        .filter(Boolean)
+        .join(' ')}
       style={{ top: up ? top + CHIP_SIZE : top }}
-      onMouseEnter={() => requestAnimationFrame(scrollActiveIntoView)}
+      onMouseEnter={() => {
+        if (!press.current?.active) requestAnimationFrame(scrollActiveIntoView)
+      }}
     >
       <button
         className="chip"
@@ -325,24 +413,21 @@ export default function SessionSwitcher(p: Props) {
       </button>
 
       <div ref={columnRef} className="column" role="list" style={{ maxHeight }}>
-        {sessions.map((s, i) => {
-          const active = s.id === p.workspace.activeSessionId
-          const attn = p.attention[s.id]
-          const editing = editingId === s.id
-          const classes = [
-            'sq-row',
-            editing ? 'editing' : '',
-            dragView?.id === s.id ? 'source' : '',
-            showDrop && dragView?.dropIndex === i ? 'drop-before' : '',
-            showDrop && dragView?.dropIndex === sessions.length && i === sessions.length - 1
-              ? 'drop-after'
-              : ''
-          ]
+        {shownIds.map((id) => {
+          const s = byId.get(id)
+          if (!s) return null
+          const i = baseIds.indexOf(id)
+          const active = id === p.workspace.activeSessionId
+          const attn = p.attention[id]
+          const editing = editingId === id
+          const isSlot = dragView?.id === id
           return (
             <div
-              key={s.id}
-              data-sid={s.id}
-              className={classes.filter(Boolean).join(' ')}
+              key={id}
+              data-sid={id}
+              className={['sq-row', editing ? 'editing' : '', isSlot ? 'slot' : '']
+                .filter(Boolean)
+                .join(' ')}
               role="listitem"
             >
               <div className="sq-label">
@@ -352,18 +437,18 @@ export default function SessionSwitcher(p: Props) {
                     initial={s.name}
                     onDone={(v) => {
                       setEditingId(null)
-                      p.onRename(s.id, v)
+                      p.onRename(id, v)
                     }}
                   />
                 ) : (
-                  <span className="sq-name" onDoubleClick={() => setEditingId(s.id)}>
+                  <span className="sq-name" onDoubleClick={() => startRename(id)}>
                     {s.name}
                   </span>
                 )}
                 <button
                   className="sq-close"
                   aria-label={`Close ${s.name}`}
-                  onClick={() => p.onClose(s.id)}
+                  onClick={() => p.onClose(id)}
                 >
                   ×
                 </button>
@@ -373,24 +458,24 @@ export default function SessionSwitcher(p: Props) {
                 aria-label={`${s.name}${attn ? (attn === 'waiting' ? ' (needs your input)' : ' (finished)') : ''}`}
                 aria-current={active}
                 title="Drag to reorder or onto a workspace · double-click to rename · Alt+↑/↓ to reorder"
-                onPointerDown={(e) => beginPress(e, s.id)}
+                onPointerDown={(e) => beginPress(e, id)}
                 onClick={() => {
-                  if (!suppressClick.current) p.onSelect(s.id)
+                  if (!suppressClick.current) p.onSelect(id)
                 }}
-                onDoubleClick={() => setEditingId(s.id)}
+                onDoubleClick={() => startRename(id)}
                 onKeyDown={(e) => {
                   if (!e.altKey) return
                   if (e.key === 'ArrowUp') {
                     e.preventDefault()
-                    p.onReorder(s.id, i - 1)
+                    p.onReorder(id, i - 1)
                   } else if (e.key === 'ArrowDown') {
                     e.preventDefault()
-                    p.onReorder(s.id, i + 2)
+                    p.onReorder(id, i + 2)
                   }
                 }}
               >
                 <span className="sq-text">{abbreviate(s.name)}</span>
-                {s.kind === 'claude' && <StatusDot status={p.statuses[s.id] ?? 'idle'} />}
+                {s.kind === 'claude' && <StatusDot status={p.statuses[id] ?? 'idle'} />}
                 {attn && <span className="bubble">{attn === 'waiting' ? '❓' : '✅'}</span>}
               </button>
             </div>
@@ -418,14 +503,11 @@ export default function SessionSwitcher(p: Props) {
 
       {dragView &&
         createPortal(
-          <div className="drag-ghost" style={{ left: dragView.x + 14, top: dragView.y + 14 }}>
-            <span className="sq-ghost">{dragView.initials}</span>
-            <span>{dragView.label}</span>
-            {dropTarget && (
-              <span className="ghost-hint">
-                → {dropTarget.emoji} {dropTarget.name}
-              </span>
-            )}
+          <div
+            className={`drag-ghost ${dragView.overWorkspaceId ? 'over-tab' : ''}`}
+            style={{ left: ghostX, top: ghostY }}
+          >
+            {dragView.initials}
           </div>,
           document.body
         )}
