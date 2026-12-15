@@ -14,6 +14,7 @@ import {
   shouldAnchorUp
 } from '@shared/layout'
 import type { SessionStatus, Workspace } from '@shared/types'
+import { TAB_COLORS } from '@shared/workspaces'
 import RenameInput from './RenameInput'
 import StatusDot from './StatusDot'
 
@@ -38,6 +39,7 @@ interface Props {
   attention: Record<string, AlertKind>
   onSelect: (sessionId: string) => void
   onRename: (sessionId: string, name: string) => void
+  onColor: (sessionId: string, color: string | null) => void
   onClose: (sessionId: string) => void
   onAddShell: () => void
   onAddClaude: () => void
@@ -78,6 +80,13 @@ export default function SessionSwitcher(p: Props) {
   const [pinned, setPinned] = useState(false)
   const [movingChip, setMovingChip] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  /** The terminal whose colour options are open, and where to anchor them (window coordinates). */
+  const [colorFor, setColorFor] = useState<{
+    id: string
+    right: number
+    top: number
+    above: boolean
+  } | null>(null)
   const [dragView, setDragView] = useState<DragView | null>(null)
   /** True right after a drop, until the pointer moves: keeps titles from popping open. */
   const [settling, setSettling] = useState(false)
@@ -412,7 +421,7 @@ export default function SessionSwitcher(p: Props) {
       className={[
         'switcher',
         up ? 'up' : '',
-        pinned ? 'open' : '',
+        pinned || colorFor ? 'open' : '',
         movingChip ? 'dragging' : '',
         dragView ? 'sorting' : '',
         settling ? 'settling' : ''
@@ -453,7 +462,12 @@ export default function SessionSwitcher(p: Props) {
             <div
               key={id}
               data-sid={id}
-              className={['sq-row', editing ? 'editing' : '', isSlot ? 'slot' : '']
+              className={[
+                'sq-row',
+                editing ? 'editing' : '',
+                isSlot ? 'slot' : '',
+                colorFor?.id === id ? 'picking' : ''
+              ]
                 .filter(Boolean)
                 .join(' ')}
               role="listitem"
@@ -474,6 +488,26 @@ export default function SessionSwitcher(p: Props) {
                   </span>
                 )}
                 <button
+                  className={`sq-color ${s.color ? 'set' : ''}`}
+                  style={s.color ? { background: s.color } : undefined}
+                  aria-label={`Colour for ${s.name}`}
+                  title="Colour"
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect()
+                    const above = r.bottom + 64 > window.innerHeight
+                    setColorFor(
+                      colorFor?.id === id
+                        ? null
+                        : {
+                            id,
+                            right: Math.max(8, window.innerWidth - r.right - 6),
+                            top: above ? r.top - 6 : r.bottom + 6,
+                            above
+                          }
+                    )
+                  }}
+                />
+                <button
                   className="sq-close"
                   aria-label={`Close ${s.name}`}
                   onClick={() => p.onClose(id)}
@@ -482,7 +516,8 @@ export default function SessionSwitcher(p: Props) {
                 </button>
               </div>
               <button
-                className={`sq ${active ? 'active' : ''} ${attn ? 'attn' : ''}`}
+                className={`sq ${active ? 'active' : ''} ${attn ? 'attn' : ''} ${s.color ? 'colored' : ''}`}
+                style={s.color ? ({ '--sq-color': s.color } as React.CSSProperties) : undefined}
                 aria-label={`${s.name}${attn ? (attn === 'waiting' ? ' (needs your input)' : ' (finished)') : ''}`}
                 aria-current={active}
                 title="Drag to reorder or onto a workspace · double-click to rename · Alt+↑/↓ to reorder"
@@ -529,6 +564,20 @@ export default function SessionSwitcher(p: Props) {
         </div>
       </div>
 
+      {colorFor &&
+        createPortal(
+          <ColorPopover
+            at={colorFor}
+            current={p.workspace.sessions.find((x) => x.id === colorFor.id)?.color}
+            onPick={(color) => {
+              p.onColor(colorFor.id, color)
+              setColorFor(null)
+            }}
+            onClose={() => setColorFor(null)}
+          />,
+          document.body
+        )}
+
       {dragView &&
         createPortal(
           <div
@@ -540,5 +589,63 @@ export default function SessionSwitcher(p: Props) {
           document.body
         )}
     </div>
+  )
+}
+
+function ColorPopover({
+  at,
+  current,
+  onPick,
+  onClose
+}: {
+  at: { right: number; top: number; above: boolean }
+  current?: string
+  onPick: (color: string | null) => void
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <>
+      <div
+        className="pick-backdrop sq-backdrop"
+        onMouseDown={(e) => {
+          e.stopPropagation()
+          onClose()
+        }}
+      />
+      <div
+        className="sq-color-pop"
+        role="dialog"
+        aria-label="Choose a colour"
+        style={{
+          right: at.right,
+          top: at.top,
+          transform: at.above ? 'translateY(-100%)' : undefined
+        }}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <button
+          className={`swatch none ${current ? '' : 'picked'}`}
+          onClick={() => onPick(null)}
+          aria-label="No colour"
+          title="No colour"
+        />
+        {TAB_COLORS.map((c) => (
+          <button
+            key={c.hex}
+            className={`swatch ${c.hex === current ? 'picked' : ''}`}
+            style={{ background: c.hex }}
+            onClick={() => onPick(c.hex)}
+            aria-label={c.name}
+            title={c.name}
+          />
+        ))}
+      </div>
+    </>
   )
 }

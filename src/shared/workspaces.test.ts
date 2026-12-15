@@ -13,6 +13,7 @@ import {
   initialState,
   migrateLegacy,
   TAB_COLORS,
+  setSessionColor,
   parseState,
   validColor,
   pickEmoji,
@@ -396,5 +397,40 @@ describe('tab colours', () => {
     const parsed = parseState(raw)!
     expect(parsed.workspaces[0].color).toBe(BLUE)
     expect(parsed.workspaces[1].color).toBeUndefined()
+  })
+})
+
+describe('terminal colours', () => {
+  const GREEN = TAB_COLORS[3].hex
+  it('sets, replaces and clears one terminal colour', () => {
+    let s = setSessionColor(two(), 'a', GREEN)
+    expect(s.workspaces[0].sessions.find((x) => x.id === 'a')?.color).toBe(GREEN)
+    s = setSessionColor(s, 'a', TAB_COLORS[6].hex)
+    expect(s.workspaces[0].sessions.find((x) => x.id === 'a')?.color).toBe(TAB_COLORS[6].hex)
+    s = setSessionColor(s, 'a', null)
+    expect('color' in s.workspaces[0].sessions.find((x) => x.id === 'a')!).toBe(false)
+  })
+  it('only touches the named terminal, in any workspace', () => {
+    const s = setSessionColor(two(), 'c', GREEN)
+    const all = s.workspaces.flatMap((w) => w.sessions)
+    expect(all.filter((x) => x.color).map((x) => x.id)).toEqual(['c'])
+  })
+  it('ignores unknown colours and unknown ids', () => {
+    const before = two()
+    expect(setSessionColor(before, 'a', 'url(x)')).toBe(before)
+    expect(setSessionColor(before, 'zzz', GREEN).workspaces).toEqual(before.workspaces)
+  })
+  it('the colour follows a terminal moved to another workspace', () => {
+    const coloured = setSessionColor(two(), 'a', GREEN)
+    const moved = moveSessionToWorkspace(coloured, 'a', 'w2', sh('fresh'))
+    expect(moved.workspaces[1].sessions.find((x) => x.id === 'a')?.color).toBe(GREEN)
+  })
+  it('parseState keeps valid saved colours and drops invalid ones', () => {
+    const raw = two()
+    raw.workspaces[0].sessions[0] = { ...raw.workspaces[0].sessions[0], color: GREEN }
+    raw.workspaces[0].sessions[1] = { ...raw.workspaces[0].sessions[1], color: '<script>' }
+    const parsed = parseState(raw)!
+    expect(parsed.workspaces[0].sessions[0].color).toBe(GREEN)
+    expect(parsed.workspaces[0].sessions[1].color).toBeUndefined()
   })
 })

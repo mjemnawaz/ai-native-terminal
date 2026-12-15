@@ -719,3 +719,46 @@ body.dnd-active * {
 .swatch.picked {
   border-color: var(--text);
 }
+
+/* ---------- Coloured terminal squares ---------- */
+.sq.colored {
+  background: color-mix(in srgb, var(--sq-color) 38%, var(--bar));
+}
+.sq.colored:not(.active):not(.attn) {
+  border-color: var(--sq-color);
+}
+.sq-row.picking .sq-label {
+  max-width: 240px;
+  opacity: 1;
+  padding: 3px 4px 3px 8px;
+}
+.sq-color {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px dashed #6f7280;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+.sq-color.set {
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+.sq-color:hover {
+  border-color: var(--text);
+}
+.sq-backdrop {
+  z-index: 1001;
+}
+.sq-color-pop {
+  position: fixed;
+  z-index: 1002;
+  display: flex;
+  gap: 5px;
+  padding: 8px;
+  background: var(--bar);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+}

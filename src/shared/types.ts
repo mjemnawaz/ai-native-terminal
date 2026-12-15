@@ -11,6 +11,8 @@ export interface SavedSession {
   cwd: string
   /** UUID passed to `claude --session-id` / `--resume`. Present when kind is 'claude'. */
   claudeSessionId?: string
+  /** Optional square colour, one of `TAB_COLORS` (hex). */
+  color?: string
 }
 
 export interface TerminalSpawnOptions {

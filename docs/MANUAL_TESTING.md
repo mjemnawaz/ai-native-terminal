@@ -136,6 +136,11 @@ If S1–S5 fail, stop and fix before continuing.
 | F22 | Switcher over busy terminal output at the far right | Chip doesn't make text unreadable; you can drag it out of the way |
 | F23 | Workspace with 30+ terminals | The column stops at the window edge (never taller than the room available), scrolls with the mouse wheel or trackpad, shows a thin scrollbar, and the page behind does not scroll |
 | F24 | Reduce Motion enabled | Bubble bounce and label slide-out animations are disabled |
+| F25 | Hover a square | Its name tag shows a small circle (dashed if no colour) between the title and × |
+| F26 | Click the circle | A row of 8 colours plus "no colour" opens next to it; the column and name tag stay open even if you move the pointer away |
+| F27 | Pick a colour | Popover closes; that square is tinted with a coloured border; the open terminal does not change |
+| F28 | Reopen the popover | The current colour is marked; "no colour" clears it; Esc or clicking outside closes it without changes |
+| F29 | Colour a terminal, then drag it to another workspace, and relaunch the app | The colour stays on that terminal throughout |
 
 ## 2d. Cross-workspace alerts (G1–G10)
 

@@ -101,7 +101,11 @@ export function isSavedSession(value: unknown): value is SavedSession {
   )
 }
 
-const clean = (s: SavedSession): SavedSession => ({ ...s, name: s.name.slice(0, MAX_NAME) })
+const clean = (s: SavedSession): SavedSession => {
+  const { color, ...rest } = s
+  const valid = validColor(color)
+  return { ...rest, name: s.name.slice(0, MAX_NAME), ...(valid ? { color: valid } : {}) }
+}
 
 /**
  * Validate stored state, dropping anything malformed or duplicated (a duplicate terminal id would
@@ -276,6 +280,28 @@ export function removeSession(
       w.activeSessionId === sessionId ? sessions[Math.max(0, i - 1)].id : w.activeSessionId
     return { ...w, sessions, activeSessionId }
   })
+}
+
+/** Set (or with `null`, clear) a terminal's colour. Unknown colours are ignored. */
+export function setSessionColor(
+  state: WorkspaceState,
+  sessionId: string,
+  color: string | null
+): WorkspaceState {
+  const valid = color === null ? null : (validColor(color) ?? undefined)
+  if (valid === undefined) return state
+  return {
+    ...state,
+    workspaces: state.workspaces.map((w) => ({
+      ...w,
+      sessions: w.sessions.map((s) => {
+        if (s.id !== sessionId) return s
+        const rest = { ...s }
+        delete rest.color
+        return valid === null ? rest : { ...rest, color: valid }
+      })
+    }))
+  }
 }
 
 export function renameSession(

@@ -12,6 +12,7 @@ import {
   removeSession,
   removeWorkspace,
   renameSession,
+  setSessionColor,
   reorderSession,
   setActiveSession,
   setActiveWorkspace,
@@ -226,6 +227,10 @@ export default function App() {
           onSelect={activateSession}
           onRename={(id, name) => {
             update((s) => renameSession(s, id, name))
+            refocus()
+          }}
+          onColor={(id, color) => {
+            update((s) => setSessionColor(s, id, color))
             refocus()
           }}
           onClose={(id) => closeSession(current.id, id)}
