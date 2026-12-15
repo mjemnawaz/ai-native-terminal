@@ -167,6 +167,7 @@ Needs two workspaces, each with a Claude terminal (or use hooks via `curl` as in
 | D10 | Drop between two rows, moving down and moving up | Lands exactly in the dashed slot shown before release |
 | D11 | Drop below the last row | It moves to the end |
 | D12 | Hold a square within ~36 px of the top or bottom of the column | The column auto-scrolls (faster the closer to the edge); stops when you move away |
+| D13e | With enough terminals that the column scrolls, hover the chip | The chip sits directly above the squares (same centre line), with or without a scrollbar |
 | D13d | Close and reopen the column (hover away and back) while a Claude status changes | Rows appear in place; they do not sweep down from the top |
 | D13b | Drag a square within the column and release (also try a quick double-click right after) | The rename input does **not** open and titles stay collapsed until you move the pointer ~8px; a deliberate double-click later still renames |
 | D13c | With 20+ terminals scrolled to the top, drag a square away and back over the column | The column does not jump to the open terminal; the drop lands where you release |

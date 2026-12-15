@@ -410,6 +410,8 @@ body,
   transform: translateY(-100%);
 }
 .chip {
+  /* Keep the chip centred over the squares when the column shows a scrollbar. */
+  margin-right: var(--sb, 0px);
   width: 30px;
   height: 30px;
   border-radius: 10px;
@@ -556,7 +558,7 @@ body,
 .column {
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 8px 8px 6px 4px;
+  padding: 8px 1px 6px 4px;
   margin: 4px 0;
   scrollbar-width: thin;
   scrollbar-color: #3a3c48 transparent;

@@ -98,6 +98,22 @@ export default function SessionSwitcher(p: Props) {
     return () => observer.disconnect()
   }, [])
 
+  // When the column scrolls, its scrollbar pushes the squares left; shift the chip by the same
+  // amount so the two stay aligned.
+  useEffect(() => {
+    const col = columnRef.current
+    const el = root.current
+    if (!col || !el) return
+    const measure = () => {
+      const w = col.offsetParent === null ? 0 : col.offsetWidth - col.clientWidth
+      el.style.setProperty('--sb', `${w}px`)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(col)
+    return () => observer.disconnect()
+  }, [])
+
   // A pinned column closes on an outside click or Escape.
   useEffect(() => {
     if (!pinned) return
