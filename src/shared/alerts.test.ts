@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  alertColor,
   alertText,
   applyPrefs,
   DEFAULT_PREFS,
@@ -119,4 +120,12 @@ describe('parsePrefs', () => {
   it('returns a fresh object each time', () => {
     expect(parsePrefs(null)).not.toBe(DEFAULT_PREFS)
   })
+})
+
+describe('alertColor', () => {
+  it('prefers the terminal colour, then the workspace colour', () => {
+    expect(alertColor('#111111', '#222222')).toBe('#111111')
+    expect(alertColor(undefined, '#222222')).toBe('#222222')
+  })
+  it('is undefined when neither is set', () => expect(alertColor()).toBeUndefined())
 })

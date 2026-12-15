@@ -18,7 +18,7 @@ A terminal built for working with AI coding agents. Run several [Claude Code](ht
 - [ ] Dropdown of past and running sessions (name, directory, last activity)
 - [x] Live status dot per session: working, waiting for input, done (via Claude Code hooks)
 - [x] Notification sound + OS notification + tab highlight when a background session needs you
-- [x] Floating emote burst (and a softer chime) when a session needs you, **from any workspace**: the burst uses the source workspace's emoji so you can see where it came from, and the bubble follows to that terminal's square and workspace tab
+- [x] Floating emote burst (and a softer chime) when a session needs you, **from any workspace**: the burst uses the source workspace's emoji, with a glow in the terminal's (or workspace's) colour, so you can see where it came from, and the bubble follows to that terminal's square and workspace tab
 - [ ] Split panes and saved workspaces
 
 ## How status detection will work

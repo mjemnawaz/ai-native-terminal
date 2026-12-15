@@ -466,10 +466,12 @@ export default function SessionSwitcher(p: Props) {
                 'sq-row',
                 editing ? 'editing' : '',
                 isSlot ? 'slot' : '',
-                colorFor?.id === id ? 'picking' : ''
+                colorFor?.id === id ? 'picking' : '',
+                s.color ? 'colored' : ''
               ]
                 .filter(Boolean)
                 .join(' ')}
+              style={s.color ? ({ '--sq-color': s.color } as React.CSSProperties) : undefined}
               role="listitem"
             >
               <div className="sq-label">

@@ -68,6 +68,11 @@ export function isDuplicate(
   return lastFiredAt !== undefined && now - lastFiredAt < windowMs
 }
 
+/** The colour an alert should carry: the terminal's own if set, otherwise its workspace tab's. */
+export function alertColor(sessionColor?: string, workspaceColor?: string): string | undefined {
+  return sessionColor ?? workspaceColor
+}
+
 export function alertText(
   kind: AlertKind,
   terminalName: string,

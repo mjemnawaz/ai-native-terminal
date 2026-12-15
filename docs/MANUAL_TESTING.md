@@ -141,6 +141,7 @@ If S1–S5 fail, stop and fix before continuing.
 | F27 | Pick a colour | Popover closes; that square is tinted with a coloured border; the open terminal does not change |
 | F28 | Reopen the popover | The current colour is marked; "no colour" clears it; Esc or clicking outside closes it without changes |
 | F29 | Colour a terminal, then drag it to another workspace, and relaunch the app | The colour stays on that terminal throughout |
+| F30 | Colour a terminal | Its initials on the square and its title on the hover name tag are lightly tinted in that colour |
 
 ## 2d. Cross-workspace alerts (G1–G10)
 
@@ -158,6 +159,9 @@ Needs two workspaces, each with a Claude terminal (or use hooks via `curl` as in
 | G8 | Notification text | Reads "<emoji> <workspace name> · <terminal name> needs your input" |
 | G9 | Rename the workspace and terminal, trigger again | New names and emoji used |
 | G10 | Mute everything in 🔔 | Bubbles still appear (silent); no chime, emote, or notification |
+| G11 | Colour a terminal, then make a different terminal the open one and let the coloured Claude terminal finish | The emote burst (workspace emoji, ✅, workspace emoji) floats up with a soft ring and glow in that terminal's colour |
+| G12 | Clear the terminal's colour but colour its workspace tab, repeat | The glow uses the workspace tab's colour |
+| G13 | Clear both colours, repeat | Emotes are plain, with no ring or glow |
 
 ## 2e. Scrolling, reordering, and moving between workspaces
 

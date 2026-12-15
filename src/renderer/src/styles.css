@@ -762,3 +762,31 @@ body.dnd-active * {
   border-radius: 10px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
 }
+
+/* ---------- Colour-tinted text ---------- */
+.wtab.colored {
+  color: color-mix(in srgb, var(--tab-color) 45%, #d4d6e0);
+}
+.wtab.colored.active {
+  color: color-mix(in srgb, var(--tab-color) 38%, #f4f5fa);
+}
+.sq.colored {
+  color: color-mix(in srgb, var(--sq-color) 45%, #f0f1f6);
+}
+.sq-row.colored .sq-name {
+  color: color-mix(in srgb, var(--sq-color) 45%, #f0f1f6);
+}
+
+/* Alert emotes carry the tab colour as a soft glow behind them. */
+.emote.colored {
+  display: grid;
+  place-items: center;
+  width: 1.7em;
+  height: 1.7em;
+  line-height: 1;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--emote-color) 28%, transparent);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--emote-color) 65%, transparent),
+    0 0 14px var(--emote-color);
+}

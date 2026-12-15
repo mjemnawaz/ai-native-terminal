@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  alertColor,
   alertText,
   applyPrefs,
   decideAlert,
@@ -53,7 +54,14 @@ export function useAlerts(state: WorkspaceState | null, activate: (sessionId: st
 
     if (decision.sound) playChime(decision.kind, decision.volume)
     if (decision.emote) {
-      setEmotes((list) => [...list, ...makeEmotes(decision.kind, found?.workspace.emoji ?? '✦')])
+      setEmotes((list) => [
+        ...list,
+        ...makeEmotes(
+          decision.kind,
+          found?.workspace.emoji ?? '✦',
+          alertColor(found?.session.color, found?.workspace.color)
+        )
+      ])
     }
     if (decision.notification) {
       const { title, body } = alertText(
