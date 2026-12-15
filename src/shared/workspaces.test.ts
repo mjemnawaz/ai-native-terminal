@@ -12,7 +12,9 @@ import {
   firstGrapheme,
   initialState,
   migrateLegacy,
+  TAB_COLORS,
   parseState,
+  validColor,
   pickEmoji,
   removeSession,
   moveSessionToWorkspace,
@@ -359,5 +361,40 @@ describe('moveSessionToWorkspace', () => {
     const before = JSON.stringify(input)
     moveSessionToWorkspace(input, 'a', 'w2', sh('f'))
     expect(JSON.stringify(input)).toBe(before)
+  })
+})
+
+describe('tab colours', () => {
+  const BLUE = TAB_COLORS[5].hex
+  it('sets, replaces and clears a workspace colour', () => {
+    let s = updateWorkspace(two(), 'w1', { color: BLUE })
+    expect(s.workspaces[0].color).toBe(BLUE)
+    s = updateWorkspace(s, 'w1', { color: TAB_COLORS[0].hex })
+    expect(s.workspaces[0].color).toBe(TAB_COLORS[0].hex)
+    s = updateWorkspace(s, 'w1', { color: null })
+    expect('color' in s.workspaces[0]).toBe(false)
+  })
+  it('ignores unknown colours and leaves other workspaces alone', () => {
+    const s = updateWorkspace(two(), 'w1', { color: 'red; background:url(x)' })
+    expect(s.workspaces[0].color).toBeUndefined()
+    expect(updateWorkspace(two(), 'w1', { color: BLUE }).workspaces[1].color).toBeUndefined()
+  })
+  it('a colour change does not touch name or emoji', () => {
+    const s = updateWorkspace(two(), 'w1', { color: BLUE })
+    expect(s.workspaces[0].name).toBe(two().workspaces[0].name)
+    expect(s.workspaces[0].emoji).toBe(two().workspaces[0].emoji)
+  })
+  it('validColor accepts known hex (any case) and rejects everything else', () => {
+    expect(validColor(BLUE.toUpperCase())).toBe(BLUE)
+    for (const bad of ['#000000', 'blue', '', 5, null, undefined])
+      expect(validColor(bad)).toBeUndefined()
+  })
+  it('parseState keeps a valid saved colour and drops an invalid one', () => {
+    const raw = two()
+    raw.workspaces[0] = { ...raw.workspaces[0], color: BLUE }
+    raw.workspaces[1] = { ...raw.workspaces[1], color: 'javascript:alert(1)' }
+    const parsed = parseState(raw)!
+    expect(parsed.workspaces[0].color).toBe(BLUE)
+    expect(parsed.workspaces[1].color).toBeUndefined()
   })
 })

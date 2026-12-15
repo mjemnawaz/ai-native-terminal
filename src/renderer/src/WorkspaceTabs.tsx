@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AlertKind } from '@shared/alerts'
 import type { SessionStatus, Workspace } from '@shared/types'
-import { EMOJI_PALETTE, aggregateStatus } from '@shared/workspaces'
+import { EMOJI_PALETTE, TAB_COLORS, aggregateStatus } from '@shared/workspaces'
 import RenameInput from './RenameInput'
 import StatusDot from './StatusDot'
 
@@ -15,6 +15,7 @@ interface Props {
   onSelect: (id: string) => void
   onRename: (id: string, name: string) => void
   onEmoji: (id: string, emoji: string) => void
+  onColor: (id: string, color: string | null) => void
   onClose: (id: string) => void
 }
 
@@ -37,15 +38,16 @@ export default function WorkspaceTabs(p: Props) {
           <div
             key={w.id}
             data-workspace-id={w.id}
-            className={`tab wtab ${w.id === p.activeId ? 'active' : ''} ${attn ? 'attn' : ''} ${p.dropTargetId === w.id ? 'drop-target' : ''}`}
+            className={`tab wtab ${w.id === p.activeId ? 'active' : ''} ${attn ? 'attn' : ''} ${w.color ? 'colored' : ''} ${p.dropTargetId === w.id ? 'drop-target' : ''}`}
+            style={w.color ? ({ '--tab-color': w.color } as React.CSSProperties) : undefined}
             onClick={() => p.onSelect(w.id)}
             onDoubleClick={() => setEditingId(w.id)}
             title="Double-click to rename"
           >
             <button
               className="emoji"
-              title="Change emoji"
-              aria-label={`Change emoji for ${w.name}`}
+              title="Change emoji or colour"
+              aria-label={`Change emoji or colour for ${w.name}`}
               onClick={(e) => {
                 e.stopPropagation()
                 setPickerFor(pickerFor === w.id ? null : w.id)
@@ -84,6 +86,11 @@ export default function WorkspaceTabs(p: Props) {
             {pickerFor === w.id && (
               <EmojiPicker
                 current={w.emoji}
+                color={w.color}
+                onColor={(color) => {
+                  setPickerFor(null)
+                  p.onColor(w.id, color)
+                }}
                 onPick={(emoji) => {
                   setPickerFor(null)
                   p.onEmoji(w.id, emoji)
@@ -100,10 +107,14 @@ export default function WorkspaceTabs(p: Props) {
 
 function EmojiPicker({
   current,
+  color,
+  onColor,
   onPick,
   onClose
 }: {
   current: string
+  color?: string
+  onColor: (color: string | null) => void
   onPick: (emoji: string) => void
   onClose: () => void
 }) {
@@ -138,6 +149,24 @@ function EmojiPicker({
             >
               {e}
             </button>
+          ))}
+        </div>
+        <div className="color-row" role="group" aria-label="Tab colour">
+          <button
+            className={`swatch none ${color ? '' : 'picked'}`}
+            onClick={() => onColor(null)}
+            aria-label="No colour"
+            title="No colour"
+          />
+          {TAB_COLORS.map((c) => (
+            <button
+              key={c.hex}
+              className={`swatch ${c.hex === color ? 'picked' : ''}`}
+              style={{ background: c.hex }}
+              onClick={() => onColor(c.hex)}
+              aria-label={c.name}
+              title={c.name}
+            />
           ))}
         </div>
         <input

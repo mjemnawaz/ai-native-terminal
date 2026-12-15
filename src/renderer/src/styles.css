@@ -683,3 +683,39 @@ body.dnd-active * {
   scrollbar-width: thin;
   scrollbar-color: #3a3c48 transparent;
 }
+
+/* ---------- Coloured workspace tabs ---------- */
+.wtab.colored {
+  background: color-mix(in srgb, var(--tab-color) 22%, var(--bar));
+  color: color-mix(in srgb, var(--tab-color) 30%, #c9cbd6);
+}
+.wtab.colored:hover {
+  background: color-mix(in srgb, var(--tab-color) 32%, var(--bar));
+}
+.wtab.colored.active {
+  background: color-mix(in srgb, var(--tab-color) 42%, var(--bg));
+  color: var(--text);
+  border-bottom-color: var(--tab-color);
+}
+.color-row {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.swatch {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+.swatch.none {
+  background: var(--bg);
+  border: 1px dashed #5a5d6b;
+}
+.swatch:hover,
+.swatch.picked {
+  border-color: var(--text);
+}

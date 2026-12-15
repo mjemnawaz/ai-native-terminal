@@ -28,6 +28,8 @@ export interface Workspace {
   name: string
   /** Identifies the workspace in alerts and tabs. */
   emoji: string
+  /** Optional tab background colour, one of `TAB_COLORS` (hex). Absent means the default. */
+  color?: string
   sessions: SavedSession[]
   /** The terminal currently shown when this workspace is active. */
   activeSessionId: string

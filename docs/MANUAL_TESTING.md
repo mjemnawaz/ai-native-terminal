@@ -100,6 +100,11 @@ If S1–S5 fail, stop and fix before continuing.
 | W18 | Workspace with only shells | No status dot |
 | W19 | Very long workspace name (80+ chars) | Tab truncates cleanly; layout holds |
 | W20 | 10+ workspaces | Tab bar stays usable (note any overflow behaviour) |
+| W21 | Click a workspace's emoji | The picker shows emoji, a row of 8 colour swatches (plus a dashed "no colour"), and the custom-emoji box |
+| W22 | Pick a colour | Picker closes; that tab's whole background is tinted (stronger when selected); other tabs are unchanged |
+| W23 | Pick "no colour" | The tab returns to the default look |
+| W24 | Colour two tabs differently, quit and relaunch | Both colours are restored |
+| W25 | Colour a tab, then trigger an alert in it | The yellow alert underline and bubble still show on the coloured tab |
 
 ## 2c. Floating terminal switcher
 

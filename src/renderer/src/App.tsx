@@ -147,6 +147,10 @@ export default function App() {
             update((s) => updateWorkspace(s, id, { emoji }))
             refocus()
           }}
+          onColor={(id, color) => {
+            update((s) => updateWorkspace(s, id, { color }))
+            refocus()
+          }}
           onClose={closeWorkspace}
         />
         <button

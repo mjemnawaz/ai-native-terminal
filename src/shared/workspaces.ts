@@ -1,6 +1,25 @@
 import { nextName } from './names'
 import type { SavedSession, SessionStatus, Workspace, WorkspaceState } from './types'
 
+/** Selectable tab background colours (name for accessibility, hex stored in the file). */
+export const TAB_COLORS = [
+  { name: 'Red', hex: '#e5534b' },
+  { name: 'Orange', hex: '#e08a3c' },
+  { name: 'Yellow', hex: '#d4b13a' },
+  { name: 'Green', hex: '#4fae5d' },
+  { name: 'Teal', hex: '#2fa99a' },
+  { name: 'Blue', hex: '#4d8fe6' },
+  { name: 'Purple', hex: '#9a6be0' },
+  { name: 'Pink', hex: '#d9669f' }
+] as const
+
+/** The input if it is a known tab colour, otherwise undefined. */
+export function validColor(value: unknown): string | undefined {
+  return typeof value === 'string'
+    ? TAB_COLORS.find((c) => c.hex === value.toLowerCase())?.hex
+    : undefined
+}
+
 export const EMOJI_PALETTE = [
   '🚀',
   '🌿',
@@ -121,6 +140,7 @@ export function parseState(raw: unknown): WorkspaceState | null {
         : `Workspace ${workspaces.length + 1}`
       ).slice(0, MAX_NAME),
       emoji: emoji || pickEmoji(workspaces.map((x) => x.emoji)),
+      ...(validColor(w.color) ? { color: validColor(w.color) } : {}),
       sessions: sessions.map(clean),
       activeSessionId: sessions.some((s) => s.id === w.activeSessionId)
         ? (w.activeSessionId as string)
@@ -207,11 +227,17 @@ export function removeWorkspace(
 export function updateWorkspace(
   state: WorkspaceState,
   id: string,
-  patch: { name?: string; emoji?: string }
+  /** `color: null` clears the colour; an unknown colour is ignored. */
+  patch: { name?: string; emoji?: string; color?: string | null }
 ): WorkspaceState {
   const name = patch.name?.trim().slice(0, MAX_NAME)
   const emoji = patch.emoji === undefined ? '' : firstGrapheme(patch.emoji)
-  return mapWorkspace(state, id, (w) => ({ ...w, name: name || w.name, emoji: emoji || w.emoji }))
+  return mapWorkspace(state, id, (w) => {
+    const next = { ...w, name: name || w.name, emoji: emoji || w.emoji }
+    if (patch.color === null) delete next.color
+    else if (validColor(patch.color)) next.color = validColor(patch.color)
+    return next
+  })
 }
 
 export function setActiveWorkspace(state: WorkspaceState, id: string): WorkspaceState {
