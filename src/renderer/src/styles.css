@@ -677,3 +677,9 @@ body.dnd-active * {
     will-change: auto;
   }
 }
+
+/* xterm's native scrollbar defaults to a wide classic bar with white end caps; match the theme. */
+.xterm .xterm-viewport {
+  scrollbar-width: thin;
+  scrollbar-color: #3a3c48 transparent;
+}

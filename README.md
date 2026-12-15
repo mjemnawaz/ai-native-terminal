@@ -4,7 +4,9 @@ A terminal built for working with AI coding agents. Run several [Claude Code](ht
 
 > **Status:** early scaffold. A tabbed terminal works today; the Claude-aware features below are on the roadmap.
 
-<!-- TODO: add demo GIF here -->
+![Demo: workspaces, the floating terminal switcher, and drag-and-drop reordering](docs/media/demo.gif)
+
+*Workspaces as top-bar tabs, a floating switcher for the terminals inside each one, and phone-style drag-and-drop to reorder or move a terminal to another workspace.*
 
 ## Planned features
 
