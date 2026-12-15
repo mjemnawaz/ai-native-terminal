@@ -11,7 +11,7 @@ A terminal built for working with AI coding agents. Run several [Claude Code](ht
 ## Planned features
 
 - [x] Named sessions: start with `claude --session-id <uuid> --name <name>`, restore with `claude --resume`
-- [x] **Workspaces**: one tab per workspace, each with its own emoji and optional background colour (terminals can be colour-coded too), holding as many terminals as you like (like Chrome tab groups, to cut clutter)
+- [x] **Workspaces**: one tab per workspace (single-line, scrolls sideways like VS Code), each with its own emoji and optional background colour (terminals can be colour-coded too), holding as many terminals as you like (like Chrome tab groups, to cut clutter)
 - [x] **Floating switcher**: a draggable chip on the right edge expands on hover into small squares, one per terminal; click to switch, double-click to rename
 - [x] The switcher column scrolls and never outgrows the window; **drag a square to reorder** terminals, or **drop it on another workspace's tab** to move it there (appended to the end and open)
 - [x] Rename workspaces and terminals in place; everything is restored on launch (older flat tab lists are migrated automatically)

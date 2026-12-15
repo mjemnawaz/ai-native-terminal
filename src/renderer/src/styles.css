@@ -350,11 +350,8 @@ body,
   -webkit-app-region: no-drag;
 }
 .emoji-pop {
-  position: absolute;
-  top: 100%;
-  left: 0;
+  position: fixed;
   z-index: 20;
-  margin-top: 4px;
   background: var(--bar);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -789,4 +786,58 @@ body.dnd-active * {
   box-shadow:
     0 0 0 2px color-mix(in srgb, var(--emote-color) 65%, transparent),
     0 0 14px var(--emote-color);
+}
+
+/* ---------- Single-line, horizontally scrolling workspace tabs (like VS Code) ---------- */
+.tabstrip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  align-self: stretch;
+  align-items: flex-end;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  /* Room above the tabs so alert bubbles are not clipped by overflow. */
+  margin-top: -6px;
+  padding: 6px 4px 0 0;
+  -webkit-app-region: no-drag;
+}
+.tabstrip::-webkit-scrollbar {
+  display: none;
+}
+.tabstrip.fade-left {
+  mask-image: linear-gradient(to right, transparent 0, #000 28px);
+}
+.tabstrip.fade-right {
+  mask-image: linear-gradient(to left, transparent 0, #000 28px);
+}
+.tabstrip.fade-left.fade-right {
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 28px,
+    #000 calc(100% - 28px),
+    transparent 100%
+  );
+}
+.tabstrip .wtab {
+  flex: none;
+  white-space: nowrap;
+}
+.wtab .wname {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wtab .rename {
+  max-width: 180px;
+}
+.tabbar .add {
+  flex: none;
+  white-space: nowrap;
 }

@@ -105,6 +105,12 @@ If S1–S5 fail, stop and fix before continuing.
 | W23 | Pick "no colour" | The tab returns to the default look |
 | W24 | Colour two tabs differently, quit and relaunch | Both colours are restored |
 | W25 | Colour a tab, then trigger an alert in it | The yellow alert underline and bubble still show on the coloured tab |
+| W26 | Create 10+ workspaces, one with a very long name | Every tab stays on one line; the long name ends in "…" (hover shows the full name); the bar does not grow taller |
+| W27 | Same, look at the right side of the bar | `+`, "New Claude session" and the bell stay visible and are never pushed off-screen |
+| W28 | Scroll the tab strip: mouse wheel, then trackpad swipe sideways | Tabs scroll horizontally; a soft fade shows on the side that has more tabs |
+| W29 | Create a new workspace or select one that is off-screen | The strip scrolls so the open tab is fully visible |
+| W30 | Open the emoji/colour picker on a tab, including one near the right edge of the strip | It appears below the tab, fully visible and inside the window (not cut off by the strip) |
+| W31 | Narrow the window | The strip shrinks and scrolls; the buttons on the right stay visible |
 
 ## 2c. Floating terminal switcher
 
