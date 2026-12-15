@@ -88,3 +88,26 @@ export function previewOrder(
 export function finalIndexToGap(from: number, finalIndex: number): number {
   return finalIndex > from ? finalIndex + 1 : finalIndex
 }
+
+export type TabDrop = { kind: 'merge'; id: string } | { kind: 'gap'; finalIndex: number }
+
+/**
+ * What a dragged workspace tab would do at horizontal position `x`, given the OTHER tabs' extents
+ * in order. The middle band of a tab means "merge into it"; its outer parts and the gaps between
+ * tabs mean "reorder", with `finalIndex` the dragged tab's position among the others.
+ */
+export function tabDropZone(
+  others: readonly { id: string; left: number; right: number }[],
+  x: number,
+  mergeBand = 0.4
+): TabDrop {
+  for (let i = 0; i < others.length; i++) {
+    const t = others[i]
+    if (x < t.left || x > t.right) continue
+    const f = (x - t.left) / Math.max(1, t.right - t.left)
+    const lo = (1 - mergeBand) / 2
+    if (f >= lo && f <= 1 - lo) return { kind: 'merge', id: t.id }
+    return { kind: 'gap', finalIndex: f < 0.5 ? i : i + 1 }
+  }
+  return { kind: 'gap', finalIndex: others.filter((t) => (t.left + t.right) / 2 < x).length }
+}

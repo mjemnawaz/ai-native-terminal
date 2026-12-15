@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AlertKind } from '@shared/alerts'
+import { finalIndexToGap, previewOrder, tabDropZone, type TabDrop } from '@shared/layout'
 import type { SessionStatus, Workspace } from '@shared/types'
 import { EMOJI_PALETTE, TAB_COLORS, aggregateStatus } from '@shared/workspaces'
 import RenameInput from './RenameInput'
@@ -18,7 +19,29 @@ interface Props {
   onEmoji: (id: string, emoji: string) => void
   onColor: (id: string, color: string | null) => void
   onClose: (id: string) => void
+  /** Reorder: `gap` is an index into the current list (0..n). */
+  onReorder: (id: string, gap: number) => void
+  /** Drop one workspace onto another: its terminals move into the target. */
+  onMerge: (sourceId: string, targetId: string) => void
 }
+
+const DRAG_START_PX = 5
+const EDGE_ZONE_PX = 44
+const EDGE_MAX_SPEED = 16
+/** Ignore a double-click this soon after a drop: it can't be a deliberate rename. */
+const DBLCLICK_GUARD_MS = 500
+const SLIDE_MS = 170
+
+interface TabDragView {
+  id: string
+  x: number
+  y: number
+  /** What dropping now would do; null when the pointer is away from the tab bar. */
+  drop: TabDrop | null
+}
+
+const prefersReducedMotion = (): boolean =>
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The strongest unseen alert among a workspace's terminals ("needs input" beats "done"). */
 function workspaceAttention(w: Workspace, attention: Record<string, AlertKind>): AlertKind | null {
@@ -33,6 +56,20 @@ export default function WorkspaceTabs(p: Props) {
   const [pickerAt, setPickerAt] = useState<{ left: number; top: number }>({ left: 0, top: 0 })
   const strip = useRef<HTMLDivElement>(null)
   const [fade, setFade] = useState({ left: false, right: false })
+  const [drag, setDrag] = useState<TabDragView | null>(null)
+  const press = useRef<{ id: string; startX: number; startY: number; active: boolean } | null>(null)
+  const pointer = useRef({ x: 0, y: 0 })
+  const target = useRef<TabDrop | null>(null)
+  const raf = useRef(0)
+  const suppressClick = useRef(false)
+  const lastDropAt = useRef(0)
+  const listeners = useRef<{
+    move: (e: PointerEvent) => void
+    up: () => void
+    key: (e: KeyboardEvent) => void
+  } | null>(null)
+  const latest = useRef(p)
+  latest.current = p
 
   // Show a soft fade on whichever edge has more tabs hidden past it.
   const measure = useCallback(() => {
@@ -64,6 +101,172 @@ export default function WorkspaceTabs(p: Props) {
     measure()
   }, [p.activeId, p.workspaces, measure])
 
+  // ---------- sliding tabs aside (FLIP) ----------
+  const tabLefts = useRef(new Map<string, number>())
+  useLayoutEffect(() => {
+    const el = strip.current
+    if (!el) return
+    const reduce = prefersReducedMotion()
+    const next = new Map<string, number>()
+    el.querySelectorAll<HTMLElement>('.wtab[data-workspace-id]').forEach((tab) => {
+      const id = tab.dataset.workspaceId as string
+      const now = tab.offsetLeft
+      next.set(id, now)
+      const settled = tabLefts.current.get(id)
+      // Start from where the tab is currently DRAWN so an interrupted slide continues smoothly.
+      const drawn =
+        settled === undefined
+          ? undefined
+          : settled + new DOMMatrix(getComputedStyle(tab).transform).m41
+      if (drawn !== undefined && settled !== now && !reduce) {
+        tab.style.transition = 'none'
+        tab.style.transform = `translateX(${drawn - now}px)`
+        void tab.offsetHeight
+        tab.style.transition = `transform ${SLIDE_MS}ms ease`
+        tab.style.transform = ''
+      }
+    })
+    tabLefts.current = next
+  })
+
+  // ---------- dragging a workspace tab ----------
+  /** Work out what the pointer is over: a tab's middle (merge) or a slot (reorder). */
+  const evaluate = useCallback((x: number, y: number) => {
+    const pr = press.current
+    const el = strip.current
+    if (!pr?.active || !el) return
+    const r = el.getBoundingClientRect()
+    let drop: TabDrop | null = null
+    if (y >= r.top - 12 && y <= r.bottom + 14) {
+      // Layout positions (not animated ones) so the sliding can't make the slot flicker.
+      const others: { id: string; left: number; right: number }[] = []
+      el.querySelectorAll<HTMLElement>('.wtab[data-workspace-id]').forEach((tab) => {
+        const id = tab.dataset.workspaceId as string
+        if (id === pr.id) return
+        const left = r.left - el.scrollLeft + tab.offsetLeft
+        others.push({ id, left, right: left + tab.offsetWidth })
+      })
+      drop = tabDropZone(others, x)
+    }
+    target.current = drop
+    setDrag((v) => (v ? { ...v, x, y, drop } : v))
+  }, [])
+
+  /** Holding a dragged tab near either end of the strip scrolls it. */
+  const autoScroll = useCallback(() => {
+    raf.current = 0
+    if (!press.current?.active) return
+    const el = strip.current
+    if (el) {
+      const r = el.getBoundingClientRect()
+      const { x, y } = pointer.current
+      if (y >= r.top - 12 && y <= r.bottom + 14) {
+        const intoLeft = EDGE_ZONE_PX - (x - r.left)
+        const intoRight = EDGE_ZONE_PX - (r.right - x)
+        let dx = 0
+        if (intoLeft > 0)
+          dx = -Math.min(EDGE_MAX_SPEED, 2 + (intoLeft / EDGE_ZONE_PX) * EDGE_MAX_SPEED)
+        else if (intoRight > 0)
+          dx = Math.min(EDGE_MAX_SPEED, 2 + (intoRight / EDGE_ZONE_PX) * EDGE_MAX_SPEED)
+        if (dx !== 0) {
+          el.scrollLeft += dx
+          evaluate(x, y)
+        }
+      }
+    }
+    raf.current = requestAnimationFrame(autoScroll)
+  }, [evaluate])
+
+  const finish = useCallback((apply: boolean) => {
+    const pr = press.current
+    press.current = null
+    const l = listeners.current
+    if (l) {
+      window.removeEventListener('pointermove', l.move)
+      window.removeEventListener('pointerup', l.up)
+      window.removeEventListener('pointercancel', l.up)
+      window.removeEventListener('keydown', l.key)
+    }
+    cancelAnimationFrame(raf.current)
+    raf.current = 0
+    document.body.classList.remove('dnd-active')
+    if (!pr?.active) return // a plain click; onClick handles it
+
+    suppressClick.current = true // the click that follows a drag must not select
+    setTimeout(() => (suppressClick.current = false), 0)
+    lastDropAt.current = Date.now()
+    setDrag(null)
+    if (!apply) return
+
+    const drop = target.current
+    if (drop?.kind === 'merge') {
+      latest.current.onMerge(pr.id, drop.id)
+    } else if (drop?.kind === 'gap') {
+      const from = latest.current.workspaces.findIndex((w) => w.id === pr.id)
+      if (from !== -1 && drop.finalIndex !== from) {
+        latest.current.onReorder(pr.id, finalIndexToGap(from, drop.finalIndex))
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    listeners.current = {
+      move: (e) => {
+        const pr = press.current
+        if (!pr) return
+        pointer.current = { x: e.clientX, y: e.clientY }
+        if (!pr.active) {
+          if (Math.hypot(e.clientX - pr.startX, e.clientY - pr.startY) < DRAG_START_PX) return
+          pr.active = true
+          const from = latest.current.workspaces.findIndex((w) => w.id === pr.id)
+          target.current = { kind: 'gap', finalIndex: from }
+          setDrag({ id: pr.id, x: e.clientX, y: e.clientY, drop: target.current })
+          document.body.classList.add('dnd-active')
+          raf.current = requestAnimationFrame(autoScroll)
+        }
+        evaluate(e.clientX, e.clientY)
+      },
+      up: () => finish(true),
+      key: (e) => {
+        if (e.key === 'Escape') finish(false)
+      }
+    }
+  }, [autoScroll, evaluate, finish])
+
+  // Never leave window listeners behind if the tabs unmount mid-drag.
+  useEffect(() => () => finish(false), [finish])
+
+  const beginPress = (e: React.PointerEvent, id: string) => {
+    if (e.button !== 0 || editingId) return
+    if ((e.target as HTMLElement).closest('button, input')) return // emoji, close, rename
+    press.current = { id, startX: e.clientX, startY: e.clientY, active: false }
+    pointer.current = { x: e.clientX, y: e.clientY }
+    const l = listeners.current
+    if (!l) return
+    window.addEventListener('pointermove', l.move)
+    window.addEventListener('pointerup', l.up)
+    window.addEventListener('pointercancel', l.up)
+    window.addEventListener('keydown', l.key)
+  }
+
+  const startRename = (id: string) => {
+    if (Date.now() - lastDropAt.current < DBLCLICK_GUARD_MS) return
+    setEditingId(id)
+  }
+
+  // While dragging, preview the order a drop would produce; the dragged tab's own spot becomes an
+  // empty dashed slot. Over another tab's middle (merge) nothing reshuffles.
+  const baseIds = p.workspaces.map((w) => w.id)
+  const shownIds = drag
+    ? previewOrder(
+        baseIds,
+        drag.id,
+        drag.drop?.kind === 'gap' ? drag.drop.finalIndex : baseIds.indexOf(drag.id)
+      )
+    : baseIds
+  const byId = new Map(p.workspaces.map((w) => [w.id, w]))
+  const dragged = drag ? byId.get(drag.id) : undefined
+
   return (
     <div
       ref={strip}
@@ -75,18 +278,23 @@ export default function WorkspaceTabs(p: Props) {
           strip.current.scrollLeft += e.deltaY
       }}
     >
-      {p.workspaces.map((w) => {
+      {shownIds.map((wid) => {
+        const w = byId.get(wid)
+        if (!w) return null
         const claude = w.sessions.filter((s) => s.kind === 'claude')
         const attn = workspaceAttention(w, p.attention)
         return (
           <div
             key={w.id}
             data-workspace-id={w.id}
-            className={`tab wtab ${w.id === p.activeId ? 'active' : ''} ${attn ? 'attn' : ''} ${w.color ? 'colored' : ''} ${p.dropTargetId === w.id ? 'drop-target' : ''}`}
+            className={`tab wtab ${w.id === p.activeId ? 'active' : ''} ${attn ? 'attn' : ''} ${w.color ? 'colored' : ''} ${p.dropTargetId === w.id || (drag?.drop?.kind === 'merge' && drag.drop.id === w.id) ? 'drop-target' : ''} ${drag?.id === w.id ? 'slot' : ''}`}
             style={w.color ? ({ '--tab-color': w.color } as React.CSSProperties) : undefined}
-            onClick={() => p.onSelect(w.id)}
-            onDoubleClick={() => setEditingId(w.id)}
-            title="Double-click to rename"
+            onPointerDown={(e) => beginPress(e, w.id)}
+            onClick={() => {
+              if (!suppressClick.current) p.onSelect(w.id)
+            }}
+            onDoubleClick={() => startRename(w.id)}
+            title="Drag to reorder, or onto another workspace to merge · double-click to rename"
           >
             <button
               className="emoji"
@@ -155,6 +363,25 @@ export default function WorkspaceTabs(p: Props) {
           </div>
         )
       })}
+      {drag &&
+        dragged &&
+        createPortal(
+          <div
+            className={`tab-ghost ${drag.drop?.kind === 'merge' ? 'merging' : ''} ${dragged.color ? 'colored' : ''}`}
+            style={
+              {
+                left: Math.min(Math.max(drag.x, 70), window.innerWidth - 70),
+                top: Math.min(Math.max(drag.y, 18), window.innerHeight - 18),
+                ...(dragged.color ? { '--tab-color': dragged.color } : {})
+              } as React.CSSProperties
+            }
+          >
+            <span className="emoji-g">{dragged.emoji}</span>
+            <span className="wname">{dragged.name}</span>
+            <span className="count">{dragged.sessions.length}</span>
+          </div>,
+          document.body
+        )}
     </div>
   )
 }

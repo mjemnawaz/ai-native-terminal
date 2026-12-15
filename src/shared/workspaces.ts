@@ -354,6 +354,57 @@ export function reorderSession(
 }
 
 /**
+ * Reorder a workspace tab. `insertBefore` is a gap index in the current list (0 = before the
+ * first, n = after the last). Dropping into its own place is a no-op. The open workspace stays open.
+ */
+export function reorderWorkspace(
+  state: WorkspaceState,
+  workspaceId: string,
+  insertBefore: number
+): WorkspaceState {
+  const from = state.workspaces.findIndex((w) => w.id === workspaceId)
+  if (from === -1 || !Number.isFinite(insertBefore)) return state
+  const gap = Math.min(Math.max(Math.trunc(insertBefore), 0), state.workspaces.length)
+  if (gap === from || gap === from + 1) return state
+  const workspaces = [...state.workspaces]
+  const [moved] = workspaces.splice(from, 1)
+  workspaces.splice(gap > from ? gap - 1 : gap, 0, moved)
+  return { ...state, workspaces }
+}
+
+/**
+ * Merge one workspace into another: all of its terminals are appended to the target (order kept),
+ * and the source workspace disappears. The target keeps its own name, emoji and colour. If the
+ * source was the open workspace, the view moves to the target and the terminal you were looking
+ * at stays the open one; otherwise what you are looking at does not change.
+ */
+export function mergeWorkspaces(
+  state: WorkspaceState,
+  sourceId: string,
+  targetId: string
+): WorkspaceState {
+  const source = state.workspaces.find((w) => w.id === sourceId)
+  const target = state.workspaces.find((w) => w.id === targetId)
+  if (!source || !target || sourceId === targetId) return state
+  const sourceWasOpen = state.activeWorkspaceId === sourceId
+  return {
+    ...state,
+    activeWorkspaceId: sourceWasOpen ? targetId : state.activeWorkspaceId,
+    workspaces: state.workspaces
+      .filter((w) => w.id !== sourceId)
+      .map((w) =>
+        w.id === targetId
+          ? {
+              ...w,
+              sessions: [...w.sessions, ...source.sessions],
+              activeSessionId: sourceWasOpen ? source.activeSessionId : w.activeSessionId
+            }
+          : w
+      )
+  }
+}
+
+/**
  * Move a terminal to another workspace: it is appended to the end of that workspace's list,
  * becomes its open terminal, and the view switches to that workspace. If it was the source's last
  * terminal, the source gets `freshShell` so it is never empty.

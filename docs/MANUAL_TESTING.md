@@ -111,6 +111,16 @@ If S1–S5 fail, stop and fix before continuing.
 | W29 | Create a new workspace or select one that is off-screen | The strip scrolls so the open tab is fully visible |
 | W30 | Open the emoji/colour picker on a tab, including one near the right edge of the strip | It appears below the tab, fully visible and inside the window (not cut off by the strip) |
 | W31 | Narrow the window | The strip shrinks and scrolls; the buttons on the right stay visible |
+| W32 | Press and drag a workspace tab sideways | It lifts out: a floating copy follows the pointer (always inside the window), its old spot becomes a dashed slot, and the other tabs slide aside to make room |
+| W33 | Release between two tabs, or on the outer part of a tab | The workspace moves there; the open workspace stays open; terminals are untouched |
+| W34 | Release with the pointer below the tab bar, or press Esc mid-drag | Nothing changes; ghost and slot disappear |
+| W35 | Drag one workspace over the **middle** of another tab | The target tab highlights, the floating copy shrinks, and the other tabs stop shuffling |
+| W36 | Drop there (merge) | The dragged workspace disappears; all its terminals are appended to the target in order, with scrollback and running processes intact; target keeps its name, emoji and colour |
+| W37 | Merge the **open** workspace into another | The view moves to the target and the terminal you were looking at is still the open one |
+| W38 | Merge a workspace that is **not** open into the open one | You stay where you are and keep the same open terminal |
+| W39 | Drop right after dragging, and double-click quickly | Rename does not open; the tab is not selected by the drag |
+| W40 | With many workspaces, hold a dragged tab near the left or right end of the strip | The strip scrolls toward that end; you can drop at the very end |
+| W41 | Drag a workspace, then restart the app | The new order (or the merge) is restored |
 
 ## 2c. Floating terminal switcher
 

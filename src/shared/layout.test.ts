@@ -12,7 +12,8 @@ import {
   insertionIndex,
   panelHeight,
   previewOrder,
-  shouldAnchorUp
+  shouldAnchorUp,
+  tabDropZone
 } from './layout'
 
 describe('clamp01', () => {
@@ -141,5 +142,37 @@ describe('finalIndexToGap', () => {
     expect(finalIndexToGap(0, 2)).toBe(3) // a at 0 -> ends at 2 => gap after c
     expect(finalIndexToGap(3, 0)).toBe(0)
     expect(finalIndexToGap(2, 2)).toBe(2) // unchanged position
+  })
+})
+
+describe('tabDropZone', () => {
+  // three other tabs, 100px wide with 4px gaps: [0,100] [104,204] [208,308]
+  const tabs = [
+    { id: 'a', left: 0, right: 100 },
+    { id: 'b', left: 104, right: 204 },
+    { id: 'c', left: 208, right: 308 }
+  ]
+  it('the middle of a tab means merge into it', () => {
+    expect(tabDropZone(tabs, 50)).toEqual({ kind: 'merge', id: 'a' })
+    expect(tabDropZone(tabs, 154)).toEqual({ kind: 'merge', id: 'b' })
+    expect(tabDropZone(tabs, 258)).toEqual({ kind: 'merge', id: 'c' })
+  })
+  it('the outer parts of a tab mean reorder before or after it', () => {
+    expect(tabDropZone(tabs, 10)).toEqual({ kind: 'gap', finalIndex: 0 })
+    expect(tabDropZone(tabs, 95)).toEqual({ kind: 'gap', finalIndex: 1 })
+    expect(tabDropZone(tabs, 110)).toEqual({ kind: 'gap', finalIndex: 1 })
+    expect(tabDropZone(tabs, 300)).toEqual({ kind: 'gap', finalIndex: 3 })
+  })
+  it('the gaps between tabs and the ends resolve to the nearest slot', () => {
+    expect(tabDropZone(tabs, 102)).toEqual({ kind: 'gap', finalIndex: 1 })
+    expect(tabDropZone(tabs, -40)).toEqual({ kind: 'gap', finalIndex: 0 })
+    expect(tabDropZone(tabs, 999)).toEqual({ kind: 'gap', finalIndex: 3 })
+  })
+  it('with no other tabs the only slot is 0', () => {
+    expect(tabDropZone([], 50)).toEqual({ kind: 'gap', finalIndex: 0 })
+  })
+  it('a wider merge band widens the middle zone', () => {
+    expect(tabDropZone(tabs, 20, 0.8)).toEqual({ kind: 'merge', id: 'a' })
+    expect(tabDropZone(tabs, 20, 0.4)).toEqual({ kind: 'gap', finalIndex: 0 })
   })
 })

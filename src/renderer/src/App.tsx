@@ -11,7 +11,9 @@ import {
   moveSessionToWorkspace,
   removeSession,
   removeWorkspace,
+  mergeWorkspaces,
   renameSession,
+  reorderWorkspace,
   setSessionColor,
   reorderSession,
   setActiveSession,
@@ -153,6 +155,11 @@ export default function App() {
             refocus()
           }}
           onClose={closeWorkspace}
+          onReorder={(id, gap) => update((s) => reorderWorkspace(s, id, gap))}
+          onMerge={(sourceId, targetId) => {
+            update((s) => mergeWorkspaces(s, sourceId, targetId))
+            refocus()
+          }}
         />
         <button
           className="add"

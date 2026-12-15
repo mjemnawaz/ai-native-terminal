@@ -21,7 +21,9 @@ import {
   moveSessionToWorkspace,
   removeWorkspace,
   renameSession,
+  mergeWorkspaces,
   reorderSession,
+  reorderWorkspace,
   setActiveSession,
   setActiveWorkspace,
   updateWorkspace
@@ -432,5 +434,97 @@ describe('terminal colours', () => {
     const parsed = parseState(raw)!
     expect(parsed.workspaces[0].sessions[0].color).toBe(GREEN)
     expect(parsed.workspaces[0].sessions[1].color).toBeUndefined()
+  })
+})
+
+describe('reorderWorkspace', () => {
+  const three = (): WorkspaceState => ({
+    activeWorkspaceId: 'w2',
+    workspaces: [
+      { id: 'w1', name: 'One', emoji: '1', sessions: [sh('a')], activeSessionId: 'a' },
+      { id: 'w2', name: 'Two', emoji: '2', sessions: [sh('b')], activeSessionId: 'b' },
+      { id: 'w3', name: 'Three', emoji: '3', sessions: [sh('c')], activeSessionId: 'c' }
+    ]
+  })
+  const order = (s: WorkspaceState) => s.workspaces.map((w) => w.id)
+  it('moves a workspace to the front, middle and end', () => {
+    expect(order(reorderWorkspace(three(), 'w3', 0))).toEqual(['w3', 'w1', 'w2'])
+    expect(order(reorderWorkspace(three(), 'w1', 2))).toEqual(['w2', 'w1', 'w3'])
+    expect(order(reorderWorkspace(three(), 'w1', 3))).toEqual(['w2', 'w3', 'w1'])
+  })
+  it('is a no-op when dropped in place or given bad input', () => {
+    const s = three()
+    expect(reorderWorkspace(s, 'w2', 1)).toBe(s)
+    expect(reorderWorkspace(s, 'w2', 2)).toBe(s)
+    expect(reorderWorkspace(s, 'nope', 0)).toBe(s)
+    expect(reorderWorkspace(s, 'w1', NaN)).toBe(s)
+  })
+  it('clamps out-of-range gaps and keeps the open workspace open', () => {
+    const s = reorderWorkspace(three(), 'w1', 99)
+    expect(order(s)).toEqual(['w2', 'w3', 'w1'])
+    expect(s.activeWorkspaceId).toBe('w2')
+  })
+  it('does not touch terminals', () => {
+    const s = reorderWorkspace(three(), 'w3', 0)
+    expect(s.workspaces.flatMap((w) => w.sessions.map((x) => x.id)).sort()).toEqual(['a', 'b', 'c'])
+  })
+})
+
+describe('mergeWorkspaces', () => {
+  const base = (): WorkspaceState => ({
+    activeWorkspaceId: 'w1',
+    workspaces: [
+      {
+        id: 'w1',
+        name: 'One',
+        emoji: '1',
+        color: '#4d8fe6',
+        sessions: [sh('a'), sh('b')],
+        activeSessionId: 'b'
+      },
+      { id: 'w2', name: 'Two', emoji: '2', sessions: [sh('c'), sh('d')], activeSessionId: 'c' },
+      { id: 'w3', name: 'Three', emoji: '3', sessions: [sh('e')], activeSessionId: 'e' }
+    ]
+  })
+  it('appends all terminals in order and removes the source', () => {
+    const s = mergeWorkspaces(base(), 'w1', 'w2')
+    expect(s.workspaces.map((w) => w.id)).toEqual(['w2', 'w3'])
+    expect(s.workspaces[0].sessions.map((x) => x.id)).toEqual(['c', 'd', 'a', 'b'])
+  })
+  it('keeps the target name, emoji and colour', () => {
+    const s = mergeWorkspaces(base(), 'w2', 'w1')
+    const t = s.workspaces[0]
+    expect([t.name, t.emoji, t.color]).toEqual(['One', '1', '#4d8fe6'])
+  })
+  it('when the source was open: switch to the target and keep its open terminal', () => {
+    const s = mergeWorkspaces(base(), 'w1', 'w2')
+    expect(s.activeWorkspaceId).toBe('w2')
+    expect(s.workspaces[0].activeSessionId).toBe('b')
+  })
+  it('when another workspace was open: the view does not change', () => {
+    const s = mergeWorkspaces(base(), 'w2', 'w3')
+    expect(s.activeWorkspaceId).toBe('w1')
+    expect(s.workspaces.find((w) => w.id === 'w3')?.activeSessionId).toBe('e')
+  })
+  it('merging into the open workspace keeps what you were looking at', () => {
+    const s = mergeWorkspaces(base(), 'w3', 'w1')
+    expect(s.activeWorkspaceId).toBe('w1')
+    expect(s.workspaces[0].activeSessionId).toBe('b')
+  })
+  it('ignores self-merges and unknown ids', () => {
+    const s = base()
+    expect(mergeWorkspaces(s, 'w1', 'w1')).toBe(s)
+    expect(mergeWorkspaces(s, 'w1', 'zzz')).toBe(s)
+    expect(mergeWorkspaces(s, 'zzz', 'w1')).toBe(s)
+  })
+  it('never loses or duplicates a terminal', () => {
+    const s = mergeWorkspaces(base(), 'w2', 'w1')
+    expect(s.workspaces.flatMap((w) => w.sessions.map((x) => x.id)).sort()).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+      'e'
+    ])
   })
 })
