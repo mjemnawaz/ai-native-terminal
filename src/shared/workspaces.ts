@@ -145,6 +145,7 @@ export function parseState(raw: unknown): WorkspaceState | null {
       ).slice(0, MAX_NAME),
       emoji: emoji || pickEmoji(workspaces.map((x) => x.emoji)),
       ...(validColor(w.color) ? { color: validColor(w.color) } : {}),
+      ...(w.minimized === true ? { minimized: true } : {}),
       sessions: sessions.map(clean),
       activeSessionId: sessions.some((s) => s.id === w.activeSessionId)
         ? (w.activeSessionId as string)
@@ -232,7 +233,7 @@ export function updateWorkspace(
   state: WorkspaceState,
   id: string,
   /** `color: null` clears the colour; an unknown colour is ignored. */
-  patch: { name?: string; emoji?: string; color?: string | null }
+  patch: { name?: string; emoji?: string; color?: string | null; minimized?: boolean }
 ): WorkspaceState {
   const name = patch.name?.trim().slice(0, MAX_NAME)
   const emoji = patch.emoji === undefined ? '' : firstGrapheme(patch.emoji)
@@ -240,6 +241,8 @@ export function updateWorkspace(
     const next = { ...w, name: name || w.name, emoji: emoji || w.emoji }
     if (patch.color === null) delete next.color
     else if (validColor(patch.color)) next.color = validColor(patch.color)
+    if (patch.minimized === true) next.minimized = true
+    else if (patch.minimized === false) delete next.minimized
     return next
   })
 }

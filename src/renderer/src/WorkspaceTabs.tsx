@@ -18,6 +18,7 @@ interface Props {
   onRename: (id: string, name: string) => void
   onEmoji: (id: string, emoji: string) => void
   onColor: (id: string, color: string | null) => void
+  onMinimize: (id: string, minimized: boolean) => void
   onClose: (id: string) => void
   /** Reorder: `gap` is an index into the current list (0..n). */
   onReorder: (id: string, gap: number) => void
@@ -287,20 +288,26 @@ export default function WorkspaceTabs(p: Props) {
           <div
             key={w.id}
             data-workspace-id={w.id}
-            className={`tab wtab ${w.id === p.activeId ? 'active' : ''} ${attn ? 'attn' : ''} ${w.color ? 'colored' : ''} ${p.dropTargetId === w.id || (drag?.drop?.kind === 'merge' && drag.drop.id === w.id) ? 'drop-target' : ''} ${drag?.id === w.id ? 'slot' : ''}`}
+            className={`tab wtab ${w.id === p.activeId ? 'active' : ''} ${attn ? 'attn' : ''} ${w.color ? 'colored' : ''} ${w.minimized ? 'mini' : ''} ${p.dropTargetId === w.id || (drag?.drop?.kind === 'merge' && drag.drop.id === w.id) ? 'drop-target' : ''} ${drag?.id === w.id ? 'slot' : ''}`}
             style={w.color ? ({ '--tab-color': w.color } as React.CSSProperties) : undefined}
             onPointerDown={(e) => beginPress(e, w.id)}
             onClick={() => {
               if (!suppressClick.current) p.onSelect(w.id)
             }}
-            onDoubleClick={() => startRename(w.id)}
-            title="Drag to reorder, or onto another workspace to merge · double-click to rename"
+            onDoubleClick={() => !w.minimized && startRename(w.id)}
+            title={
+              w.minimized
+                ? `${w.name} (minimized) · click to open`
+                : 'Drag to reorder, or onto another workspace to merge · double-click to rename'
+            }
           >
             <button
               className="emoji"
               title="Change emoji or colour"
               aria-label={`Change emoji or colour for ${w.name}`}
               onClick={(e) => {
+                // Minimized: the emoji is just part of the tab, so a click switches as usual.
+                if (w.minimized) return
                 e.stopPropagation()
                 const r = e.currentTarget.getBoundingClientRect()
                 setPickerAt({
@@ -332,6 +339,17 @@ export default function WorkspaceTabs(p: Props) {
             <span className="count" title={`${w.sessions.length} terminal(s)`}>
               {w.sessions.length}
             </span>
+            <button
+              className="mini-toggle"
+              title={w.minimized ? 'Expand' : 'Minimize to just the emoji'}
+              aria-label={`${w.minimized ? 'Expand' : 'Minimize'} ${w.name}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                p.onMinimize(w.id, !w.minimized)
+              }}
+            >
+              {w.minimized ? '+' : '−'}
+            </button>
             <button
               className="close"
               aria-label={`Close ${w.name}`}

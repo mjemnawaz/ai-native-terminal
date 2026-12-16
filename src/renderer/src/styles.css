@@ -13,6 +13,8 @@ body,
 #root {
   height: 100%;
   margin: 0;
+  /* The app is a fixed shell; badges that poke past the edge must not add a scrollbar. */
+  overflow: hidden;
   background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -75,13 +77,6 @@ body,
 .kind {
   color: var(--accent);
   font-size: 11px;
-}
-.add.claude {
-  font-size: 12px;
-  margin-left: 6px;
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
 }
 .rename {
   background: var(--bg);
@@ -909,5 +904,184 @@ body.dnd-active * {
   }
   .wtab {
     will-change: auto;
+  }
+}
+
+/* ---------- Minimized workspace tabs ---------- */
+.wtab .mini-toggle {
+  background: none;
+  border: none;
+  color: var(--muted, #8a8d9a);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 3px;
+  border-radius: 4px;
+  -webkit-app-region: no-drag;
+}
+.wtab .mini-toggle:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.1);
+}
+.wtab.mini {
+  gap: 4px;
+  padding-right: 4px;
+}
+.wtab.mini .wname,
+.wtab.mini .count,
+.wtab.mini .close,
+.wtab.mini .rename {
+  display: none;
+}
+
+/* ---------- Alert dock: unseen alerts from terminals you're not looking at ---------- */
+/* Hangs just below the chip, small and dim so it never reads as the current workspace's chip. */
+.alert-dock {
+  position: absolute;
+  right: 10px;
+  width: 22px;
+  height: 22px;
+  opacity: 0.6;
+  z-index: 6;
+  transition:
+    opacity 0.16s ease,
+    transform 0.2s ease;
+}
+.alert-dock:hover {
+  opacity: 1;
+}
+/* Step aside whenever the terminal list drops down (or is being dragged). */
+.switcher:hover ~ .alert-dock,
+.switcher.open ~ .alert-dock,
+.switcher:focus-within ~ .alert-dock,
+.switcher.dragging ~ .alert-dock,
+.switcher.sorting ~ .alert-dock {
+  opacity: 0;
+  transform: translateX(14px);
+  pointer-events: none;
+}
+.ad-slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 24px;
+  /* Stacked: oldest in front, newer ones peek out below it. */
+  transform: translateY(calc(var(--i) * 4px)) scale(calc(1 - var(--i) * 0.05));
+  transition: transform 0.2s ease;
+}
+.ad-slot:nth-child(n + 5) {
+  opacity: 0;
+}
+/* Hovering fans the stack out downward so each can be picked. */
+.alert-dock:hover .ad-slot {
+  transform: translateY(calc(var(--i) * 24px));
+}
+.alert-dock:hover .ad-slot:nth-child(n + 5) {
+  opacity: 1;
+}
+.ad-item {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px dashed var(--border);
+  background: var(--bar);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  animation: ad-in 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+}
+/* Its alert emote is still on the way; this icon appears the moment it lands. */
+.ad-item.arriving {
+  visibility: hidden;
+  animation: none;
+}
+.ad-item.colored {
+  background: color-mix(in srgb, var(--dock-color) 38%, var(--bar));
+  border-color: color-mix(in srgb, var(--dock-color) 70%, var(--border));
+}
+.ad-item:hover {
+  border-style: solid;
+  border-color: var(--accent);
+}
+.ad-item .bubble {
+  top: -6px;
+  right: -7px;
+  font-size: 8px;
+}
+.ad-item::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  border: 2px solid var(--dock-color, var(--accent));
+  opacity: 0;
+  animation: ad-ring 0.9s ease-out;
+}
+.ad-item.arriving::before {
+  animation: none;
+}
+.ad-item::after {
+  content: attr(data-label);
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 8px);
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--bar);
+  border: 1px solid var(--border);
+  color: var(--text);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.ad-item:hover::after,
+.ad-item:focus-visible::after {
+  opacity: 1;
+}
+@keyframes ad-in {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+@keyframes ad-ring {
+  0% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+.chip-count {
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ad-item,
+  .ad-item::before,
+  .ad-slot,
+  .alert-dock {
+    animation: none;
+    transition: none;
   }
 }

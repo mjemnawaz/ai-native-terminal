@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { AlertKind } from '@shared/alerts'
+import type { AlertKind, PendingAlert } from '@shared/alerts'
 import {
   CHIP_SIZE,
   abbreviate,
@@ -18,6 +18,7 @@ import { TAB_COLORS } from '@shared/workspaces'
 import RenameInput from './RenameInput'
 import StatusDot from './StatusDot'
 
+const DOCK_GAP = 10
 const POSITION_KEY = 'ant.switcherY'
 const DRAG_THRESHOLD_PX = 4 // moving the chip
 const SQUARE_DRAG_START_PX = 5 // picking up a square
@@ -37,6 +38,12 @@ interface Props {
   workspace: Workspace
   statuses: Record<string, SessionStatus>
   attention: Record<string, AlertKind>
+  /** Unseen alerts for terminals that aren't on screen, oldest first. */
+  pending: PendingAlert[]
+  /** Jump to the terminal (and workspace) an alert came from. */
+  onOpenAlert: (sessionId: string) => void
+  /** Terminals whose alert emote is still flying in; their icon appears when it lands. */
+  arriving: Set<string>
   onSelect: (sessionId: string) => void
   onRename: (sessionId: string, name: string) => void
   onColor: (sessionId: string, color: string | null) => void
@@ -407,6 +414,11 @@ export default function SessionSwitcher(p: Props) {
     p.workspace.sessions.map((s) => p.attention[s.id]).find((k) => k === 'waiting') ??
     p.workspace.sessions.map((s) => p.attention[s.id]).find(Boolean)
 
+  // The dock hangs directly below the chip, in line with it, and runs down from there.
+  const dockTop = top + CHIP_SIZE + DOCK_GAP
+
+  const sameWorkspace = p.pending.filter((a) => a.workspaceId === p.workspace.id).length
+
   // The floating square follows the pointer but never leaves the window.
   const ghostX = dragView
     ? Math.min(Math.max(dragView.x, GHOST_HALF_PX), window.innerWidth - GHOST_HALF_PX)
@@ -416,181 +428,214 @@ export default function SessionSwitcher(p: Props) {
     : 0
 
   return (
-    <div
-      ref={root}
-      className={[
-        'switcher',
-        up ? 'up' : '',
-        pinned || colorFor ? 'open' : '',
-        movingChip ? 'dragging' : '',
-        dragView ? 'sorting' : '',
-        settling ? 'settling' : ''
-      ]
-        .filter(Boolean)
-        .join(' ')}
-      style={{ top: up ? top + CHIP_SIZE : top }}
-      onMouseEnter={() => {
-        if (!press.current?.active) requestAnimationFrame(scrollActiveIntoView)
-      }}
-    >
-      <button
-        className="chip"
-        aria-label={`Terminals in ${p.workspace.name}`}
-        aria-expanded={pinned}
-        title="Drag to move · click to pin open"
-        onPointerDown={onChipDown}
-        onPointerMove={onChipMove}
-        onPointerUp={onChipUp}
-        onPointerCancel={onChipUp}
+    <>
+      <div
+        ref={root}
+        className={[
+          'switcher',
+          up ? 'up' : '',
+          pinned || colorFor ? 'open' : '',
+          movingChip ? 'dragging' : '',
+          dragView ? 'sorting' : '',
+          settling ? 'settling' : ''
+        ]
+          .filter(Boolean)
+          .join(' ')}
+        style={{ top: up ? top + CHIP_SIZE : top }}
+        onMouseEnter={() => {
+          if (!press.current?.active) requestAnimationFrame(scrollActiveIntoView)
+        }}
       >
-        {p.workspace.emoji}
-        {chipAttention && (
-          <span className="bubble">{chipAttention === 'waiting' ? '❓' : '✅'}</span>
-        )}
-      </button>
+        <button
+          className="chip"
+          aria-label={`Terminals in ${p.workspace.name}`}
+          aria-expanded={pinned}
+          title="Drag to move · click to pin open"
+          onPointerDown={onChipDown}
+          onPointerMove={onChipMove}
+          onPointerUp={onChipUp}
+          onPointerCancel={onChipUp}
+        >
+          {p.workspace.emoji}
+          {sameWorkspace > 0 && (
+            <span className="chip-count" aria-label={`${sameWorkspace} unseen alerts here`}>
+              {sameWorkspace}
+            </span>
+          )}
+          {chipAttention && (
+            <span className="bubble">{chipAttention === 'waiting' ? '❓' : '✅'}</span>
+          )}
+        </button>
 
-      <div ref={columnRef} className="column" role="list" style={{ maxHeight }}>
-        {shownIds.map((id) => {
-          const s = byId.get(id)
-          if (!s) return null
-          const i = baseIds.indexOf(id)
-          const active = id === p.workspace.activeSessionId
-          const attn = p.attention[id]
-          const editing = editingId === id
-          const isSlot = dragView?.id === id
-          return (
-            <div
-              key={id}
-              data-sid={id}
-              className={[
-                'sq-row',
-                editing ? 'editing' : '',
-                isSlot ? 'slot' : '',
-                colorFor?.id === id ? 'picking' : '',
-                s.color ? 'colored' : ''
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              style={s.color ? ({ '--sq-color': s.color } as React.CSSProperties) : undefined}
-              role="listitem"
-            >
-              <div className="sq-label">
-                {editing ? (
-                  <RenameInput
-                    className="rename sq-input"
-                    initial={s.name}
-                    onDone={(v) => {
-                      setEditingId(null)
-                      p.onRename(id, v)
+        <div ref={columnRef} className="column" role="list" style={{ maxHeight }}>
+          {shownIds.map((id) => {
+            const s = byId.get(id)
+            if (!s) return null
+            const i = baseIds.indexOf(id)
+            const active = id === p.workspace.activeSessionId
+            const attn = p.attention[id]
+            const editing = editingId === id
+            const isSlot = dragView?.id === id
+            return (
+              <div
+                key={id}
+                data-sid={id}
+                className={[
+                  'sq-row',
+                  editing ? 'editing' : '',
+                  isSlot ? 'slot' : '',
+                  colorFor?.id === id ? 'picking' : '',
+                  s.color ? 'colored' : ''
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                style={s.color ? ({ '--sq-color': s.color } as React.CSSProperties) : undefined}
+                role="listitem"
+              >
+                <div className="sq-label">
+                  {editing ? (
+                    <RenameInput
+                      className="rename sq-input"
+                      initial={s.name}
+                      onDone={(v) => {
+                        setEditingId(null)
+                        p.onRename(id, v)
+                      }}
+                    />
+                  ) : (
+                    <span className="sq-name" onDoubleClick={() => startRename(id)}>
+                      {s.name}
+                    </span>
+                  )}
+                  <button
+                    className={`sq-color ${s.color ? 'set' : ''}`}
+                    style={s.color ? { background: s.color } : undefined}
+                    aria-label={`Colour for ${s.name}`}
+                    title="Colour"
+                    onClick={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect()
+                      const above = r.bottom + 64 > window.innerHeight
+                      setColorFor(
+                        colorFor?.id === id
+                          ? null
+                          : {
+                              id,
+                              right: Math.max(8, window.innerWidth - r.right - 6),
+                              top: above ? r.top - 6 : r.bottom + 6,
+                              above
+                            }
+                      )
                     }}
                   />
-                ) : (
-                  <span className="sq-name" onDoubleClick={() => startRename(id)}>
-                    {s.name}
-                  </span>
-                )}
+                  <button
+                    className="sq-close"
+                    aria-label={`Close ${s.name}`}
+                    onClick={() => p.onClose(id)}
+                  >
+                    ×
+                  </button>
+                </div>
                 <button
-                  className={`sq-color ${s.color ? 'set' : ''}`}
-                  style={s.color ? { background: s.color } : undefined}
-                  aria-label={`Colour for ${s.name}`}
-                  title="Colour"
-                  onClick={(e) => {
-                    const r = e.currentTarget.getBoundingClientRect()
-                    const above = r.bottom + 64 > window.innerHeight
-                    setColorFor(
-                      colorFor?.id === id
-                        ? null
-                        : {
-                            id,
-                            right: Math.max(8, window.innerWidth - r.right - 6),
-                            top: above ? r.top - 6 : r.bottom + 6,
-                            above
-                          }
-                    )
+                  className={`sq ${active ? 'active' : ''} ${attn ? 'attn' : ''} ${s.color ? 'colored' : ''}`}
+                  style={s.color ? ({ '--sq-color': s.color } as React.CSSProperties) : undefined}
+                  aria-label={`${s.name}${attn ? (attn === 'waiting' ? ' (needs your input)' : ' (finished)') : ''}`}
+                  aria-current={active}
+                  title="Drag to reorder or onto a workspace · double-click to rename · Alt+↑/↓ to reorder"
+                  onPointerDown={(e) => beginPress(e, id)}
+                  onClick={() => {
+                    if (!suppressClick.current) p.onSelect(id)
                   }}
-                />
-                <button
-                  className="sq-close"
-                  aria-label={`Close ${s.name}`}
-                  onClick={() => p.onClose(id)}
+                  onDoubleClick={() => startRename(id)}
+                  onKeyDown={(e) => {
+                    if (!e.altKey) return
+                    if (e.key === 'ArrowUp') {
+                      e.preventDefault()
+                      p.onReorder(id, i - 1)
+                    } else if (e.key === 'ArrowDown') {
+                      e.preventDefault()
+                      p.onReorder(id, i + 2)
+                    }
+                  }}
                 >
-                  ×
+                  <span className="sq-text">{abbreviate(s.name)}</span>
+                  {s.kind === 'claude' && <StatusDot status={p.statuses[id] ?? 'idle'} />}
+                  {attn && <span className="bubble">{attn === 'waiting' ? '❓' : '✅'}</span>}
                 </button>
               </div>
-              <button
-                className={`sq ${active ? 'active' : ''} ${attn ? 'attn' : ''} ${s.color ? 'colored' : ''}`}
-                style={s.color ? ({ '--sq-color': s.color } as React.CSSProperties) : undefined}
-                aria-label={`${s.name}${attn ? (attn === 'waiting' ? ' (needs your input)' : ' (finished)') : ''}`}
-                aria-current={active}
-                title="Drag to reorder or onto a workspace · double-click to rename · Alt+↑/↓ to reorder"
-                onPointerDown={(e) => beginPress(e, id)}
-                onClick={() => {
-                  if (!suppressClick.current) p.onSelect(id)
-                }}
-                onDoubleClick={() => startRename(id)}
-                onKeyDown={(e) => {
-                  if (!e.altKey) return
-                  if (e.key === 'ArrowUp') {
-                    e.preventDefault()
-                    p.onReorder(id, i - 1)
-                  } else if (e.key === 'ArrowDown') {
-                    e.preventDefault()
-                    p.onReorder(id, i + 2)
-                  }
-                }}
-              >
-                <span className="sq-text">{abbreviate(s.name)}</span>
-                {s.kind === 'claude' && <StatusDot status={p.statuses[id] ?? 'idle'} />}
-                {attn && <span className="bubble">{attn === 'waiting' ? '❓' : '✅'}</span>}
-              </button>
-            </div>
-          )
-        })}
-        <div className="sq-row add-row">
-          <button
-            className="sq add-sq"
-            onClick={p.onAddShell}
-            title="New shell here"
-            aria-label="New shell"
-          >
-            $
-          </button>
-          <button
-            className="sq add-sq"
-            onClick={p.onAddClaude}
-            title="New Claude session here"
-            aria-label="New Claude session"
-          >
-            ✦
-          </button>
+            )
+          })}
+          <div className="sq-row add-row">
+            <button
+              className="sq add-sq"
+              onClick={p.onAddShell}
+              title="New shell here"
+              aria-label="New shell"
+            >
+              $
+            </button>
+            <button
+              className="sq add-sq"
+              onClick={p.onAddClaude}
+              title="New Claude session here"
+              aria-label="New Claude session"
+            >
+              ✦
+            </button>
+          </div>
         </div>
+
+        {colorFor &&
+          createPortal(
+            <ColorPopover
+              at={colorFor}
+              current={p.workspace.sessions.find((x) => x.id === colorFor.id)?.color}
+              onPick={(color) => {
+                p.onColor(colorFor.id, color)
+                setColorFor(null)
+              }}
+              onClose={() => setColorFor(null)}
+            />,
+            document.body
+          )}
+
+        {dragView &&
+          createPortal(
+            <div
+              className={`drag-ghost ${dragView.overWorkspaceId ? 'over-tab' : ''}`}
+              style={{ left: ghostX, top: ghostY }}
+            >
+              {dragView.initials}
+            </div>,
+            document.body
+          )}
       </div>
-
-      {colorFor &&
-        createPortal(
-          <ColorPopover
-            at={colorFor}
-            current={p.workspace.sessions.find((x) => x.id === colorFor.id)?.color}
-            onPick={(color) => {
-              p.onColor(colorFor.id, color)
-              setColorFor(null)
-            }}
-            onClose={() => setColorFor(null)}
-          />,
-          document.body
-        )}
-
-      {dragView &&
-        createPortal(
+      <div
+        className="alert-dock"
+        style={{ top: dockTop }}
+        role="group"
+        aria-label="Terminals that need you"
+      >
+        {p.pending.map((a, i) => (
           <div
-            className={`drag-ghost ${dragView.overWorkspaceId ? 'over-tab' : ''}`}
-            style={{ left: ghostX, top: ghostY }}
+            key={a.sessionId}
+            className="ad-slot"
+            style={{ '--i': i, zIndex: p.pending.length - i } as React.CSSProperties}
           >
-            {dragView.initials}
-          </div>,
-          document.body
-        )}
-    </div>
+            <button
+              data-dock-sid={a.sessionId}
+              className={`ad-item ${a.color ? 'colored' : ''} ${p.arriving.has(a.sessionId) ? 'arriving' : ''}`}
+              style={a.color ? ({ '--dock-color': a.color } as React.CSSProperties) : undefined}
+              data-label={`${a.workspaceName} · ${a.sessionName}`}
+              aria-label={`${a.sessionName} in ${a.workspaceName} ${a.kind === 'waiting' ? 'needs your input' : 'finished'}`}
+              onClick={() => p.onOpenAlert(a.sessionId)}
+            >
+              {a.workspaceEmoji}
+              <span className="bubble">{a.kind === 'waiting' ? '❓' : '✅'}</span>
+            </button>
+          </div>
+        ))}
+      </div>
+    </>
   )
 }
 

@@ -24,6 +24,7 @@ import EmoteLayer from './EmoteLayer'
 import NewSessionDialog from './NewSessionDialog'
 import SessionSwitcher from './SessionSwitcher'
 import Terminal from './Terminal'
+import { pendingAlerts } from '@shared/alerts'
 import { useAlerts } from './useAlerts'
 import WorkspaceTabs from './WorkspaceTabs'
 
@@ -46,6 +47,9 @@ export default function App() {
     ws,
     activateSession
   )
+
+  // Dock icons wait (hidden) for their emote to fly in and land.
+  const arriving = new Set(emotes.flatMap((e) => (e.flyTo ? [e.flyTo] : [])))
 
   // Load the saved workspaces once. The ref stops React StrictMode's dev-only double effect.
   const loadStarted = useRef(false)
@@ -154,6 +158,10 @@ export default function App() {
             update((s) => updateWorkspace(s, id, { color }))
             refocus()
           }}
+          onMinimize={(id, minimized) => {
+            update((s) => updateWorkspace(s, id, { minimized }))
+            refocus()
+          }}
           onClose={closeWorkspace}
           onReorder={(id, gap) => update((s) => reorderWorkspace(s, id, gap))}
           onMerge={(sourceId, targetId) => {
@@ -168,13 +176,6 @@ export default function App() {
           aria-label="New workspace"
         >
           +
-        </button>
-        <button
-          className="add claude"
-          onClick={() => setDialog(true)}
-          title="New Claude session in this workspace"
-        >
-          ✦ New Claude session
         </button>
         <button
           className="add bell"
@@ -215,6 +216,7 @@ export default function App() {
               session={s}
               active={w.id === ws.activeWorkspaceId && id === w.activeSessionId}
               focusSignal={focusSignal}
+              tint={s.color ?? w.color}
               onExit={() => closeSession(w.id, id)}
             />
           )
@@ -231,6 +233,9 @@ export default function App() {
           onDropTargetChange={setDropTargetId}
           statuses={statuses}
           attention={attention}
+          pending={pendingAlerts(ws, attention)}
+          arriving={arriving}
+          onOpenAlert={activateSession}
           onSelect={activateSession}
           onRename={(id, name) => {
             update((s) => renameSession(s, id, name))

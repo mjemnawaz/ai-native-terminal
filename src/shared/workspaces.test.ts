@@ -528,3 +528,24 @@ describe('mergeWorkspaces', () => {
     ])
   })
 })
+
+describe('minimized workspaces', () => {
+  it('minimizes and expands without touching anything else', () => {
+    const mini = updateWorkspace(two(), 'w1', { minimized: true })
+    expect(mini.workspaces[0].minimized).toBe(true)
+    expect(mini.workspaces[0].name).toBe('W1')
+    expect(mini.activeWorkspaceId).toBe('w1')
+    const back = updateWorkspace(mini, 'w1', { minimized: false })
+    expect('minimized' in back.workspaces[0]).toBe(false)
+  })
+
+  it('persists across a save and load, and ignores junk values', () => {
+    const mini = updateWorkspace(two(), 'w2', { minimized: true })
+    const loaded = parseState(JSON.parse(JSON.stringify(mini)))
+    expect(loaded?.workspaces[1].minimized).toBe(true)
+    expect(loaded?.workspaces[0].minimized).toBeUndefined()
+    const junk = JSON.parse(JSON.stringify(two()))
+    junk.workspaces[0].minimized = 'yes'
+    expect(parseState(junk)?.workspaces[0].minimized).toBeUndefined()
+  })
+})

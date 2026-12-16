@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   alertColor,
+  pendingAlerts,
   alertText,
   applyPrefs,
   DEFAULT_PREFS,
@@ -128,4 +129,53 @@ describe('alertColor', () => {
     expect(alertColor(undefined, '#222222')).toBe('#222222')
   })
   it('is undefined when neither is set', () => expect(alertColor()).toBeUndefined())
+})
+
+describe('pendingAlerts', () => {
+  const sess = (id: string, color?: string) => ({
+    id,
+    name: id.toUpperCase(),
+    kind: 'claude' as const,
+    cwd: '~',
+    ...(color ? { color } : {})
+  })
+  const state = {
+    activeWorkspaceId: 'w1',
+    workspaces: [
+      {
+        id: 'w1',
+        name: 'One',
+        emoji: '🚀',
+        activeSessionId: 'a',
+        sessions: [sess('a'), sess('b')]
+      },
+      {
+        id: 'w2',
+        name: 'Two',
+        emoji: '🌊',
+        color: '#4d8fe6',
+        activeSessionId: 'c',
+        sessions: [sess('c'), sess('d', '#e5534b')]
+      }
+    ]
+  }
+
+  it('lists other terminals oldest first and skips the open one', () => {
+    const list = pendingAlerts(state, { c: 'done', a: 'waiting', b: 'waiting' })
+    expect(list.map((p) => p.sessionId)).toEqual(['c', 'b'])
+  })
+
+  it('includes another terminal of the open workspace', () => {
+    expect(pendingAlerts(state, { b: 'done' })[0].workspaceId).toBe('w1')
+  })
+
+  it('carries workspace details and the terminal colour, else the workspace colour', () => {
+    const [c, d] = pendingAlerts(state, { c: 'done', d: 'waiting' })
+    expect(c).toMatchObject({ workspaceEmoji: '🌊', workspaceName: 'Two', color: '#4d8fe6' })
+    expect(d.color).toBe('#e5534b')
+  })
+
+  it('ignores alerts for terminals that no longer exist', () => {
+    expect(pendingAlerts(state, { gone: 'done' })).toEqual([])
+  })
 })

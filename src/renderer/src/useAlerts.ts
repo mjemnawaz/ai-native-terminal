@@ -44,6 +44,10 @@ export function useAlerts(state: WorkspaceState | null, activate: (sessionId: st
       state.activeWorkspaceId === found.workspace.id &&
       found.workspace.activeSessionId === id &&
       document.hasFocus()
+    const docked =
+      !!state &&
+      !!found &&
+      !(state.activeWorkspaceId === found.workspace.id && found.workspace.activeSessionId === id)
     const decision = applyPrefs(decideAlert(prev, next, { focused: onScreen }), prefs)
     if (!decision) return
 
@@ -59,7 +63,9 @@ export function useAlerts(state: WorkspaceState | null, activate: (sessionId: st
         ...makeEmotes(
           decision.kind,
           found?.workspace.emoji ?? '✦',
-          alertColor(found?.session.color, found?.workspace.color)
+          alertColor(found?.session.color, found?.workspace.color),
+          // Terminals that are not open get a dock icon; the first emote flies into it.
+          docked && !prefersReducedMotion() ? id : undefined
         )
       ])
     }
@@ -71,7 +77,8 @@ export function useAlerts(state: WorkspaceState | null, activate: (sessionId: st
       )
       window.api.notify(id, title, body, decision.kind === 'waiting')
     }
-    if (decision.badge) setAttention((a) => ({ ...a, [id]: decision.kind }))
+    // Re-adding moves a repeat alert to the end, so key order is arrival order (oldest first).
+    if (decision.badge) setAttention((a) => ({ ...omit(a, id), [id]: decision.kind }))
   }, [])
 
   useEffect(
@@ -113,6 +120,9 @@ export function useAlerts(state: WorkspaceState | null, activate: (sessionId: st
 
   return { statuses, emotes, removeEmote, attention, prefs, setPrefs, testAlert }
 }
+
+const prefersReducedMotion = (): boolean =>
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function omit<T>(obj: Record<string, T>, key: string): Record<string, T> {
   const { [key]: _removed, ...rest } = obj

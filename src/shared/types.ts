@@ -32,6 +32,8 @@ export interface Workspace {
   emoji: string
   /** Optional tab background colour, one of `TAB_COLORS` (hex). Absent means the default. */
   color?: string
+  /** Collapsed to just its coloured emoji tab (with a + to expand). */
+  minimized?: boolean
   sessions: SavedSession[]
   /** The terminal currently shown when this workspace is active. */
   activeSessionId: string

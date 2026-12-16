@@ -1,4 +1,4 @@
-import type { SessionStatus } from './types'
+import type { SessionStatus, WorkspaceState } from './types'
 
 export type AlertKind = 'waiting' | 'done'
 
@@ -98,4 +98,45 @@ export function parsePrefs(raw: string | null): AlertPrefs {
   } catch {
     return { ...DEFAULT_PREFS }
   }
+}
+
+export interface PendingAlert {
+  sessionId: string
+  kind: AlertKind
+  sessionName: string
+  workspaceId: string
+  workspaceName: string
+  workspaceEmoji: string
+  /** Terminal colour, else its workspace's. */
+  color?: string
+}
+
+/**
+ * Unseen alerts for terminals the user is NOT looking at, oldest first. `attention` must be kept
+ * in the order alerts arrived (a re-alert is removed and re-added, so it moves to the end).
+ * The open terminal is excluded, but a different terminal in the open workspace is included.
+ */
+export function pendingAlerts(
+  state: WorkspaceState,
+  attention: Record<string, AlertKind>
+): PendingAlert[] {
+  const open = state.workspaces.find((w) => w.id === state.activeWorkspaceId)?.activeSessionId
+  const out: PendingAlert[] = []
+  for (const [sessionId, kind] of Object.entries(attention)) {
+    if (sessionId === open) continue
+    for (const w of state.workspaces) {
+      const s = w.sessions.find((x) => x.id === sessionId)
+      if (!s) continue
+      out.push({
+        sessionId,
+        kind,
+        sessionName: s.name,
+        workspaceId: w.id,
+        workspaceName: w.name,
+        workspaceEmoji: w.emoji,
+        color: alertColor(s.color, w.color)
+      })
+    }
+  }
+  return out
 }
